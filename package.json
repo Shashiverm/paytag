@@ -7,6 +7,7 @@
     "step1": "tsx scripts/step1_prove_w.ts",
     "watcher": "tsx watcher/index.ts",
     "demo": "tsx scripts/demo.ts",
+    "build:web": "esbuild web/app.ts --bundle --format=esm --platform=browser --minify --outfile=web/app.js",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

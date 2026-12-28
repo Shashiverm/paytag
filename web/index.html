@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PayTag — CAP-84 Muxed Contract Invoices</title>
+  <link rel="icon" href="data:," />
+  <style>
+    :root {
+      --bg: #0b1020;
+      --surface: #131a2e;
+      --border: #253052;
+      --text: #eef2ff;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --paid: #22c55e;
+      --underpaid: #f59e0b;
+      --overpaid: #a855f7;
+      --open: #64748b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 1.25rem 1rem 3rem;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.5rem;
+      letter-spacing: -0.02em;
+    }
+    .badge {
+      display: inline-block;
+      padding: 0.2rem 0.6rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    .notice {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.85rem 1rem;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 1.25rem;
+    }
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem 1.5rem;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.85rem 1rem;
+      margin-bottom: 1.25rem;
+      font-size: 0.875rem;
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      word-break: break-all;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    button {
+      background: var(--accent);
+      color: #06121f;
+      border: none;
+      border-radius: 8px;
+      padding: 0.5rem 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+    button.secondary {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 0.25rem 0.55rem;
+      font-size: 0.75rem;
+    }
+    .cards {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.9rem;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+    }
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .inv-id { font-weight: 700; font-size: 1.05rem; }
+    .status {
+      padding: 0.2rem 0.65rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .status-Open { background: rgba(100,116,139,0.2); color: #cbd5e1; }
+    .status-Underpaid { background: rgba(245,158,11,0.2); color: #fbbf24; }
+    .status-Paid { background: rgba(34,197,94,0.2); color: #4ade80; }
+    .status-Overpaid { background: rgba(168,85,247,0.2); color: #c084fc; }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0.35rem 1rem;
+      font-size: 0.875rem;
+    }
+    .label { color: var(--muted); }
+    .w-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      background: rgba(11, 16, 32, 0.7);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.5rem 0.75rem;
+      font-size: 0.8rem;
+    }
+    .links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      font-size: 0.82rem;
+    }
+    .empty, .error {
+      padding: 1.25rem;
+      text-align: center;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--muted);
+    }
+    .error { color: #fca5a5; border-color: rgba(239, 68, 68, 0.4); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>PayTag Invoices <span class="badge">Testnet · CAP-84</span></h1>
+      </div>
+      <button id="refresh-btn" type="button">Refresh</button>
+    </header>
+
+    <div class="notice">
+      <strong>Testnet only &amp; unaudited.</strong> Read-only view (no secret keys in browser).
+      The watcher is trusted to report payments. Many wallets may not yet support <code>W...</code> muxed contract addresses.
+    </div>
+
+    <div class="meta">
+      <div>
+        <span class="label">Contract:</span>
+        <a id="contract-link" class="mono" target="_blank" rel="noopener noreferrer">Loading...</a>
+      </div>
+      <div id="last-updated" class="label"></div>
+    </div>
+
+    <main id="invoice-list" class="cards">
+      <div class="empty">Loading invoices from Stellar Testnet RPC...</div>
+    </main>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
