@@ -1,0 +1,26 @@
+# Rust / Soroban
+target/
+**/*.rs.bk
+*.wasm
+
+# Node / TypeScript
+node_modules/
+dist/
+build/
+
+# Secrets & local state
+.env
+.env.*
+!.env.example
+.stellar/
+*.key
+*.pem
+data/
+cursor.json
+watcher-state.json
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
