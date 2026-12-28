@@ -17,6 +17,7 @@ build/
 *.pem
 data/
 cursor.json
+demo-cursor.json
 watcher-state.json
 
 # OS / IDE

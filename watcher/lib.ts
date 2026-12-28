@@ -166,110 +166,116 @@ export async function pollOnce(config: WatcherConfig): Promise<PollResult> {
     startLedger = Math.max(1, latest.sequence - 20);
   }
 
-  const req: rpc.Api.GetEventsRequest = state.cursor
-    ? {
-        cursor: state.cursor,
-        limit: 100,
-        filters: [
-          {
-            type: "contract",
-            contractIds: [config.tokenId],
-          },
-        ],
-      }
-    : {
-        startLedger: startLedger!,
-        limit: 100,
-        filters: [
-          {
-            type: "contract",
-            contractIds: [config.tokenId],
-          },
-        ],
-      };
+  const transferTopic = xdr.ScVal.scvSymbol("transfer").toXDR("base64");
+  const destTopic = new Address(config.contractId).toScVal().toXDR("base64");
+  const filters: rpc.Api.EventFilter[] = [
+    {
+      type: "contract",
+      contractIds: [config.tokenId],
+      topics: [[transferTopic, "*", destTopic, "**"]],
+    },
+  ];
 
-  const eventsRes = await server.getEvents(req);
   const recorded: RecordedPaymentResult[] = [];
   const unknownInvoices: UnknownInvoiceLog[] = [];
   const skippedDuplicates: string[] = [];
 
-  for (const ev of eventsRes.events) {
-    const topics = ev.topic.map((t) => scValToNative(t) as unknown);
-    if (topics[0] !== "transfer") continue;
-    if (topics[2] !== config.contractId) continue;
+  let cursor = state.cursor;
+  let latestLedger = state.lastLedger;
+  const limit = 100;
 
-    const parsed = parseTransferEventValue(ev.value);
-    if (!parsed || parsed.toMuxedId === undefined) continue;
+  for (;;) {
+    const req: rpc.Api.GetEventsRequest = cursor
+      ? { cursor, limit, filters }
+      : { startLedger: startLedger!, limit, filters };
 
-    const { amount, toMuxedId: invoiceId } = parsed;
-    if (amount <= 0n) continue;
+    const eventsRes = await server.getEvents(req);
+    latestLedger = eventsRes.latestLedger;
 
-    const already = await isEventProcessed(
-      server,
-      config.networkPassphrase,
-      watcherKeypair.publicKey(),
-      paytagContract,
-      ev.id
-    );
-    if (already) {
-      skippedDuplicates.push(ev.id);
-      continue;
-    }
+    for (const ev of eventsRes.events) {
+      const topics = ev.topic.map((t) => scValToNative(t) as unknown);
+      if (topics[0] !== "transfer") continue;
+      if (topics[2] !== config.contractId) continue;
 
-    const exists = await invoiceExists(
-      server,
-      config.networkPassphrase,
-      watcherKeypair.publicKey(),
-      paytagContract,
-      invoiceId
-    );
-    if (!exists) {
-      console.warn(
-        `[UNKNOWN INVOICE] invoiceId=${invoiceId} amount=${amount} eventId=${ev.id} tx=${ev.txHash} — flagged for manual review`
+      const parsed = parseTransferEventValue(ev.value);
+      if (!parsed || parsed.toMuxedId === undefined) continue;
+
+      const { amount, toMuxedId: invoiceId } = parsed;
+      if (amount <= 0n) continue;
+
+      const already = await isEventProcessed(
+        server,
+        config.networkPassphrase,
+        watcherKeypair.publicKey(),
+        paytagContract,
+        ev.id
       );
-      unknownInvoices.push({
+      if (already) {
+        skippedDuplicates.push(ev.id);
+        continue;
+      }
+
+      const exists = await invoiceExists(
+        server,
+        config.networkPassphrase,
+        watcherKeypair.publicKey(),
+        paytagContract,
+        invoiceId
+      );
+      if (!exists) {
+        console.warn(
+          `[UNKNOWN INVOICE] invoiceId=${invoiceId} amount=${amount} eventId=${ev.id} tx=${ev.txHash} — flagged for manual review`
+        );
+        unknownInvoices.push({
+          invoiceId,
+          amount,
+          eventId: ev.id,
+          paymentTxHash: ev.txHash,
+        });
+        continue;
+      }
+
+      const recordTxHash = await submitContractCall(
+        server,
+        config.networkPassphrase,
+        watcherKeypair,
+        paytagContract.call(
+          "record_payment",
+          nativeToScVal(invoiceId, { type: "u64" }),
+          nativeToScVal(amount, { type: "i128" }),
+          nativeToScVal(ev.id, { type: "string" })
+        )
+      );
+
+      console.log(
+        `[RECORDED] invoiceId=${invoiceId} amount=${amount} eventId=${ev.id} paymentTx=${ev.txHash} recordTx=${recordTxHash}`
+      );
+      recorded.push({
         invoiceId,
         amount,
         eventId: ev.id,
         paymentTxHash: ev.txHash,
+        recordTxHash,
       });
-      continue;
     }
 
-    const recordTxHash = await submitContractCall(
-      server,
-      config.networkPassphrase,
-      watcherKeypair,
-      paytagContract.call(
-        "record_payment",
-        nativeToScVal(invoiceId, { type: "u64" }),
-        nativeToScVal(amount, { type: "i128" }),
-        nativeToScVal(ev.id, { type: "string" })
-      )
-    );
-
-    console.log(
-      `[RECORDED] invoiceId=${invoiceId} amount=${amount} eventId=${ev.id} paymentTx=${ev.txHash} recordTx=${recordTxHash}`
-    );
-    recorded.push({
-      invoiceId,
-      amount,
-      eventId: ev.id,
-      paymentTxHash: ev.txHash,
-      recordTxHash,
-    });
+    if (eventsRes.cursor) {
+      cursor = eventsRes.cursor;
+    }
+    if (eventsRes.events.length < limit) {
+      break;
+    }
   }
 
-  const nextCursor = eventsRes.cursor ?? state.cursor;
-  if (nextCursor) {
+  if (cursor) {
     saveCursorState(config.cursorFile, {
-      cursor: nextCursor,
-      lastLedger: eventsRes.latestLedger,
+      cursor,
+      lastLedger: latestLedger,
     });
   }
 
   return {
-    cursor: nextCursor,
+    cursor,
     recorded,
     unknownInvoices,
     skippedDuplicates,

@@ -1,0 +1,21 @@
+{
+  "network": "testnet",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "contractId": "CBG4JNUL4INGUMI6GS355QYORXMGMZKSHQJD36PARD7QXMBFSDHFLWBW",
+  "tokenId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+  "txLinks": {
+    "17984623131": {
+      "paymentTxHash": "ef9299cd750db88102912021688b969542f95fd45efc1c20cad67f47f62afa85",
+      "recordTxHash": "f3a70f30060908429785a50d62f71db8eec7a42cd1735306ecd7728fbe42ce55"
+    },
+    "17984623132": {
+      "paymentTxHash": "239a03af8d00e76a1f2e1298fa9bfe230991a902dbc032219bf8275bf1024c83",
+      "recordTxHash": "578597fa7bdeeedf9d811521030ad14fe87b5b64260a27365ec703188a8b66c4"
+    },
+    "17984623133": {
+      "paymentTxHash": "80c3854cb9d9783942eb7ac16513ddd3477eb9cc2b019724f2a98be6318f787c",
+      "recordTxHash": "a612526a352fc4aad1337b282035c53c0adf74095329ff0b7620a4f434e0f17b"
+    }
+  }
+}
