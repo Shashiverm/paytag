@@ -2,6 +2,21 @@
 
 **PayTag** gives every merchant invoice its own **muxed contract address (`W...`, CAP-84, Stellar Protocol 30)** while routing all payments into **one shared Soroban contract**. Built for **Stellar Hacks: Full Orbit**.
 
+## Links
+
+- **Repository**: https://github.com/Shashiverm/steller_full_orbit_hackthon
+- **Live Web Dashboard**: `TODO: Add your deployed URL (e.g. GitHub Pages / Vercel serving web/)`
+- **YouTube Demo Video**: `TODO: Add your YouTube demo link`
+- **Hackathon**: https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail
+
+## Screenshots
+
+### Desktop Dashboard
+![PayTag Desktop Dashboard](docs/screenshots/desktop.png)
+
+### Mobile Dashboard (`390×844`)
+![PayTag Mobile Dashboard](docs/screenshots/mobile.png)
+
 ## What It Does & Who It Is For
 
 - **For merchants & payment processors on Stellar**: Instead of deploying one contract per invoice or relying on customers to type an error-prone memo, each invoice `#id` maps deterministically to a unique `W...` address (`encodeMuxedContractAddress(contractId, id)`).
@@ -28,7 +43,7 @@ Payer ──(SAC transfer to W... address)──▶ Stellar Asset Contract (XLM 
 
 1. **Soroban Contract (`contracts/paytag/src/lib.rs`)**: Rust (`soroban-sdk` v30.1.0). Stores `admin`, `watcher`, and `token` once in `__constructor`, manages invoices, enforces `Underpaid` lockup on `withdraw`, emits `#[contractevent]`s, and extends instance/persistent storage TTLs.
 2. **TypeScript Watcher (`watcher/lib.ts`, `watcher/index.ts`)**: Uses `@stellar/stellar-sdk` v17.5.0. Polls `getEvents` filtered to the configured token contract and destination contract ID, extracts `to_muxed_id`, skips duplicates, logs unknown invoice IDs for manual review, calls `record_payment`, and persists the RPC cursor.
-3. **Web Page (`web/index.html`)**: Static mobile-friendly dashboard that reads `web/config.json` and queries Stellar Testnet RPC directly (no secret keys in the browser) to list invoices with status, `W...` address, expected/paid amounts, and Stellar Expert transaction links.
+3. **Web Dashboard (`web/index.html`, `web/app.ts`)**: Mobile-friendly read-only dashboard (zero secret keys in the browser) that queries Stellar Testnet RPC directly for invoice states and `get_withdrawable()`, provides status filters, search, a scannable `W...` QR code modal, a deterministic `W...` address previewer, and Stellar Expert transaction links.
 
 ## Important Disclaimers & Limitations
 
@@ -51,10 +66,11 @@ cargo test
 stellar contract build
 ```
 
-### 2. Install JS Dependencies & Typecheck
+### 2. Install JS Dependencies, Bundle Web UI & Typecheck
 
 ```bash
 npm install
+npm run build:web
 npm run typecheck
 ```
 
@@ -74,7 +90,7 @@ Copy `.env.example` to `.env`, fill in `PAYTAG_CONTRACT_ID`, `PAYTAG_TOKEN_ID`, 
 npm run watcher
 ```
 
-### 5. View the Web Page
+### 5. View the Web Dashboard
 
 Serve the `web/` directory with any static file server (for example `npx serve web`) and open it in your browser.
 
