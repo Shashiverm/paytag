@@ -1,0 +1,27 @@
+1
+00:00:03,493 --> 00:00:07,522
+PayTag: Every merchant invoice gets a unique CAP-84 W... address, all settling into one Soroban contract.
+
+2
+00:00:07,522 --> 00:00:11,539
+Live on Stellar Testnet: 3 invoices (Paid, Underpaid, Overpaid). Withdrawable excludes locked underpaid funds.
+
+3
+00:00:11,613 --> 00:00:14,837
+Filter by status (Paid, Underpaid, Overpaid, Open) or search by invoice ID and W... address.
+
+4
+00:00:15,045 --> 00:00:18,863
+Each invoice generates a scannable QR code and SEP-0007 payment URI for its W... muxed contract address.
+
+5
+00:00:18,988 --> 00:00:22,804
+Open printable receipts or copy structured JSON with on-chain payment and watcher record_payment tx hashes.
+
+6
+00:00:23,761 --> 00:00:27,570
+The CAP-84 Inspector derives W... addresses for any uint64 ID and verifies live on-chain status via RPC.
+
+7
+00:00:27,570 --> 00:00:31,578
+Connect Freighter or Varial wallet to pay invoices in XLM or run admin actions—zero secret keys in the browser.
