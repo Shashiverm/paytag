@@ -10,6 +10,7 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import {
+  getNetworkDetails,
   isConnected,
   requestAccess,
   signTransaction,
@@ -106,12 +107,12 @@ async function sendWithFreighter(op: xdr.Operation): Promise<string> {
     address: connectedAddress,
     networkPassphrase: activeConfig.networkPassphrase,
   });
-  if (signed.error || !signed.signedTransaction) {
+  if (signed.error || !signed.signedTxXdr) {
     throw new Error(signed.error?.message ?? "Freighter signing rejected");
   }
 
   const parsedSigned = TransactionBuilder.fromXDR(
-    signed.signedTransaction,
+    signed.signedTxXdr,
     activeConfig.networkPassphrase
   );
   const sendRes = await server.sendTransaction(parsedSigned);
@@ -210,16 +211,30 @@ async function connectWallet(): Promise<void> {
       return;
     }
     const access = await requestAccess();
-    if (access.error || !access.publicKey) {
+    if (access.error || !access.address) {
       throw new Error(access.error?.message ?? "Wallet access denied");
     }
-    connectedAddress = access.publicKey;
+    connectedAddress = access.address;
     const pill = document.getElementById("wallet-pill")!;
     pill.textContent = `${connectedAddress.slice(0, 6)}…${connectedAddress.slice(-6)}`;
     pill.style.display = "inline-flex";
     document.getElementById("connect-wallet-btn")!.textContent = "Wallet Connected";
     updateAdminVisibility();
-    showBanner(`Connected Freighter wallet <span class="mono">${connectedAddress}</span> (Testnet).`);
+
+    const net = await getNetworkDetails();
+    if (
+      activeConfig &&
+      net.networkPassphrase &&
+      net.networkPassphrase !== activeConfig.networkPassphrase
+    ) {
+      showBanner(
+        `Connected <span class="mono">${connectedAddress}</span>, but your wallet is on <strong>${net.network || "another network"}</strong>. Please switch your wallet to <strong>Testnet</strong>.`,
+        true
+      );
+      return;
+    }
+
+    showBanner(`Connected wallet <span class="mono">${connectedAddress}</span> (Testnet).`);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     showBanner(`Wallet connection failed: ${msg}`, true);
