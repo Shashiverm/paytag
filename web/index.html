@@ -469,11 +469,19 @@
         </div>
       </div>
       <div class="header-actions">
+        <select id="currency-select" class="btn-secondary" aria-label="Display currency" style="padding: 0.36rem 0.55rem;">
+          <option value="XLM">XLM</option>
+          <option value="USD">USD</option>
+          <option value="EUR">EUR</option>
+          <option value="GBP">GBP</option>
+          <option value="INR">INR</option>
+        </select>
         <label class="btn-secondary" style="display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer;">
           <input id="auto-refresh-toggle" type="checkbox" style="margin: 0;" />
           Live (10s)
         </label>
         <span id="wallet-pill" class="wallet-pill" style="display: none;"></span>
+        <button id="friendbot-btn" class="btn-secondary" type="button" style="display: none;">Fund XLM</button>
         <button id="connect-wallet-btn" class="btn-secondary" type="button">Connect Freighter</button>
         <button id="refresh-btn" class="btn-primary" type="button">Refresh</button>
       </div>
@@ -549,15 +557,24 @@
         </section>
 
         <section class="panel" aria-label="Contract Details">
-          <h2>Contract &amp; Ledger</h2>
+          <h2>Contract &amp; Workspace</h2>
           <div class="kv">
             <div>
-              <div class="kv-label">PayTag Contract</div>
+              <div class="kv-label">Active PayTag Contract</div>
               <a id="contract-link" class="mono" target="_blank" rel="noopener noreferrer">Loading...</a>
             </div>
             <div>
               <div class="kv-label">Token (XLM SAC)</div>
               <a id="token-link" class="mono" target="_blank" rel="noopener noreferrer">—</a>
+            </div>
+            <div style="display: flex; gap: 0.4rem; margin-top: 0.25rem;">
+              <input id="custom-contract-input" class="input" type="text" placeholder="Load contract C..." aria-label="Load custom contract ID" />
+              <button id="load-contract-btn" class="btn-secondary" type="button">Load</button>
+              <button id="reset-contract-btn" class="btn-xs" type="button" title="Reset to demo contract">Reset</button>
+            </div>
+            <div style="margin-top: 0.25rem;">
+              <button id="deploy-contract-btn" class="btn-primary" type="button" style="width: 100%;">Deploy My Own PayTag Contract</button>
+              <div class="muted" style="font-size: 0.72rem; margin-top: 0.25rem;">Deploys a fresh contract on Testnet with your wallet as Admin.</div>
             </div>
             <div id="last-updated" class="muted"></div>
           </div>

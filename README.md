@@ -42,7 +42,8 @@
   - Status filter tabs, search (`#ID` or `W...`), shareable `?invoice=<id>` links, 1-click **CSV Export**, and printable/JSON **Receipt** modal.
   - **CAP-84 `W`-Address Inspector**: derive `W...` addresses, **SEP-0007** `web+stellar:pay` URIs, scannable QR codes, and live on-chain `get_invoice` lookup (`Check`).
   - **Recent On-Chain Events** feed displaying live `PayTagContract` and XLM SAC events with Stellar Expert links.
-  - **Freighter / Varial Wallet Integration** (`@stellar/freighter-api`): real Testnet XLM payments (`Pay with Freighter`) and admin actions (`create_invoice`, `refund`, `withdraw`) with **zero secret keys in the browser**.
+  - **Freighter / Varial Wallet Integration** (`@stellar/freighter-api`): real Testnet XLM payments (`Pay with Freighter`), live wallet XLM balance, 1-click Testnet Friendbot funding (`Fund XLM`), and admin actions (`create_invoice`, `refund`, `withdraw`) with **zero secret keys in the browser**.
+  - **Global & User-Controlled Workspace**: 1-click **Deploy My Own PayTag Contract** directly from your browser wallet (using the verified on-chain Wasm hash), switch to any `C...` contract ID (`?contract=...` or sidebar loader), and toggle global fiat reference display (`XLM`, `USD`, `EUR`, `GBP`, `INR` via live CoinGecko rates).
 
 ## Architecture
 

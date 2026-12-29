@@ -1,8 +1,10 @@
 {
   "network": "testnet",
   "rpcUrl": "https://soroban-testnet.stellar.org",
+  "horizonUrl": "https://horizon-testnet.stellar.org",
   "networkPassphrase": "Test SDF Network ; September 2015",
   "contractId": "CBG4JNUL4INGUMI6GS355QYORXMGMZKSHQJD36PARD7QXMBFSDHFLWBW",
+  "wasmHash": "42dfe5f8b5b22ecac8fe1bcadc70e40cf8d47b573c2b73f553f219b92bc84c94",
   "tokenId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
   "txLinks": {
     "17984623131": {

@@ -2,6 +2,8 @@ import {
   Account,
   Address,
   Contract,
+  Operation,
+  StrKey,
   TransactionBuilder,
   encodeMuxedContractAddress,
   nativeToScVal,
@@ -27,8 +29,10 @@ const STATUS_MAP: Record<string, string> = {
 
 interface WebConfig {
   rpcUrl: string;
+  horizonUrl?: string;
   networkPassphrase: string;
   contractId: string;
+  wasmHash?: string;
   tokenId: string;
   txLinks?: Record<string, { paymentTxHash?: string; recordTxHash?: string }>;
 }
@@ -52,6 +56,7 @@ interface ActivityEvent {
 }
 
 let activeConfig: WebConfig | null = null;
+let defaultContractId: string | null = null;
 let contractAdmin: string | null = null;
 let connectedAddress: string | null = null;
 let allInvoices: InvoiceView[] = [];
@@ -59,10 +64,65 @@ let activeFilter = "All";
 let searchQuery = "";
 let activeReceiptJson = "";
 let autoRefreshTimer: number | null = null;
+let displayCurrency = "XLM";
+let xlmFiatRates: Record<string, number> = {};
+
+function hexToBytes(hex: string): Uint8Array {
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return bytes;
+}
 
 function formatXlm(stroops: bigint): string {
   const n = Number(stroops) / 1e7;
-  return `${n.toLocaleString(undefined, { maximumFractionDigits: 7 })} XLM`;
+  const base = `${n.toLocaleString(undefined, { maximumFractionDigits: 7 })} XLM`;
+  if (displayCurrency !== "XLM") {
+    const rate = xlmFiatRates[displayCurrency.toLowerCase()];
+    if (rate) {
+      const fiat = (n * rate).toLocaleString(undefined, {
+        style: "currency",
+        currency: displayCurrency,
+        maximumFractionDigits: 2,
+      });
+      return `${base} (~${fiat})`;
+    }
+  }
+  return base;
+}
+
+async function fetchFiatRates(): Promise<void> {
+  try {
+    const res = await fetch(
+      "https://api.coingecko.com/api/v3/simple/price?ids=stellar&vs_currencies=usd,eur,gbp,inr"
+    );
+    if (!res.ok) return;
+    const data = (await res.json()) as { stellar?: Record<string, number> };
+    if (data.stellar) xlmFiatRates = data.stellar;
+  } catch {
+    // Non-fatal: keep XLM-only display
+  }
+}
+
+async function refreshWalletBalance(): Promise<void> {
+  const pill = document.getElementById("wallet-pill");
+  if (!pill || !connectedAddress) return;
+  const short = `${connectedAddress.slice(0, 6)}…${connectedAddress.slice(-6)}`;
+  try {
+    const horizon = activeConfig?.horizonUrl ?? "https://horizon-testnet.stellar.org";
+    const res = await fetch(`${horizon}/accounts/${connectedAddress}`);
+    if (!res.ok) {
+      pill.textContent = `${short} · 0 XLM`;
+      return;
+    }
+    const acc = (await res.json()) as { balances?: Array<{ asset_type: string; balance: string }> };
+    const native = acc.balances?.find((b) => b.asset_type === "native");
+    const bal = native ? Number(native.balance).toLocaleString(undefined, { maximumFractionDigits: 2 }) : "0";
+    pill.textContent = `${short} · ${bal} XLM`;
+  } catch {
+    pill.textContent = short;
+  }
 }
 
 function xlmToStroops(xlmStr: string): bigint {
@@ -98,7 +158,7 @@ async function simulateRead(
   return scValToNative(sim.result.retval);
 }
 
-async function sendWithFreighter(op: xdr.Operation): Promise<string> {
+async function sendWithFreighter(op: xdr.Operation): Promise<{ hash: string; returnValue?: xdr.ScVal }> {
   if (!activeConfig) throw new Error("Contract config not loaded");
   if (!connectedAddress) throw new Error("Connect your Freighter wallet first.");
 
@@ -138,7 +198,7 @@ async function sendWithFreighter(op: xdr.Operation): Promise<string> {
   if (getRes.status !== "SUCCESS") {
     throw new Error(`Transaction failed (${getRes.status})`);
   }
-  return sendRes.hash;
+  return { hash: sendRes.hash, returnValue: getRes.returnValue };
 }
 
 async function discoverRecentTxLinks(
@@ -295,9 +355,11 @@ async function connectWallet(): Promise<void> {
     }
     connectedAddress = access.address;
     const pill = document.getElementById("wallet-pill")!;
-    pill.textContent = `${connectedAddress.slice(0, 6)}…${connectedAddress.slice(-6)}`;
     pill.style.display = "inline-flex";
+    const friendbotBtn = document.getElementById("friendbot-btn");
+    if (friendbotBtn) friendbotBtn.style.display = "inline-flex";
     document.getElementById("connect-wallet-btn")!.textContent = "Wallet Connected";
+    void refreshWalletBalance();
     updateAdminVisibility();
 
     const net = await getNetworkDetails();
@@ -570,7 +632,7 @@ function renderInvoices(): void {
         (btn as HTMLButtonElement).disabled = true;
 
         const tokenSac = new Contract(activeConfig.tokenId);
-        const txHash = await sendWithFreighter(
+        const { hash: txHash } = await sendWithFreighter(
           tokenSac.call(
             "transfer",
             new Address(connectedAddress).toScVal(),
@@ -578,6 +640,7 @@ function renderInvoices(): void {
             nativeToScVal(stroops, { type: "i128" })
           )
         );
+        void refreshWalletBalance();
 
         showBanner(
           `Payment submitted for Invoice #${id}! Tx: <a href="https://stellar.expert/explorer/testnet/tx/${txHash}" target="_blank" rel="noopener noreferrer" class="mono">${txHash}</a> (waiting for watcher to call <code>record_payment</code>).`
@@ -603,6 +666,15 @@ async function loadInvoices(): Promise<void> {
     const cfgRes = await fetch("./config.json", { cache: "no-store" });
     if (!cfgRes.ok) throw new Error("Failed to load config.json");
     const cfg = (await cfgRes.json()) as WebConfig;
+    if (!defaultContractId) defaultContractId = cfg.contractId;
+
+    const urlContract = new URLSearchParams(window.location.search).get("contract");
+    const savedContract = localStorage.getItem("paytag_contract_id");
+    const overrideContract = urlContract ?? savedContract;
+    if (overrideContract && StrKey.isValidContract(overrideContract)) {
+      cfg.contractId = overrideContract;
+    }
+
     activeConfig = cfg;
     updatePreview();
 
@@ -784,7 +856,7 @@ document.getElementById("admin-create-btn")?.addEventListener("click", async () 
     const id = BigInt((document.getElementById("admin-create-id") as HTMLInputElement).value);
     const stroops = xlmToStroops((document.getElementById("admin-create-amount") as HTMLInputElement).value);
     const paytag = new Contract(activeConfig.contractId);
-    const txHash = await sendWithFreighter(
+    const { hash: txHash } = await sendWithFreighter(
       paytag.call("create_invoice", nativeToScVal(id, { type: "u64" }), nativeToScVal(stroops, { type: "i128" }))
     );
     showBanner(`Created Invoice #${id}! Tx: <a href="https://stellar.expert/explorer/testnet/tx/${txHash}" target="_blank" rel="noopener noreferrer" class="mono">${txHash}</a>`);
@@ -801,7 +873,7 @@ document.getElementById("admin-refund-btn")?.addEventListener("click", async () 
     const to = (document.getElementById("admin-refund-to") as HTMLInputElement).value.trim();
     const stroops = xlmToStroops((document.getElementById("admin-refund-amount") as HTMLInputElement).value);
     const paytag = new Contract(activeConfig.contractId);
-    const txHash = await sendWithFreighter(
+    const { hash: txHash } = await sendWithFreighter(
       paytag.call(
         "refund",
         nativeToScVal(id, { type: "u64" }),
@@ -822,14 +894,106 @@ document.getElementById("admin-withdraw-btn")?.addEventListener("click", async (
     const to = (document.getElementById("admin-withdraw-to") as HTMLInputElement).value.trim();
     const stroops = xlmToStroops((document.getElementById("admin-withdraw-amount") as HTMLInputElement).value);
     const paytag = new Contract(activeConfig.contractId);
-    const txHash = await sendWithFreighter(
+    const { hash: txHash } = await sendWithFreighter(
       paytag.call("withdraw", Address.fromString(to).toScVal(), nativeToScVal(stroops, { type: "i128" }))
     );
     showBanner(`Withdrew funds! Tx: <a href="https://stellar.expert/explorer/testnet/tx/${txHash}" target="_blank" rel="noopener noreferrer" class="mono">${txHash}</a>`);
+    void refreshWalletBalance();
     await loadInvoices();
   } catch (err) {
     showBanner(`Withdraw failed: ${err instanceof Error ? err.message : String(err)}`, true);
   }
 });
 
-void loadInvoices();
+document.getElementById("currency-select")?.addEventListener("change", (e) => {
+  displayCurrency = (e.target as HTMLSelectElement).value;
+  if (allInvoices.length > 0) {
+    const totalCollected = allInvoices.reduce((acc, i) => acc + i.paid, 0n);
+    document.getElementById("stat-collected")!.textContent = formatXlm(totalCollected);
+    renderInvoices();
+  }
+  void loadInvoices();
+});
+
+document.getElementById("friendbot-btn")?.addEventListener("click", async () => {
+  if (!connectedAddress) return;
+  const btn = document.getElementById("friendbot-btn") as HTMLButtonElement;
+  btn.textContent = "Funding...";
+  btn.disabled = true;
+  try {
+    const res = await fetch(`https://friendbot.stellar.org/?addr=${encodeURIComponent(connectedAddress)}`);
+    if (!res.ok) throw new Error(`Friendbot error (${res.status})`);
+    showBanner(`Funded <span class="mono">${connectedAddress}</span> via Stellar Testnet Friendbot!`);
+    await refreshWalletBalance();
+  } catch (err) {
+    showBanner(`Friendbot failed: ${err instanceof Error ? err.message : String(err)}`, true);
+  } finally {
+    btn.textContent = "Fund XLM";
+    btn.disabled = false;
+  }
+});
+
+document.getElementById("load-contract-btn")?.addEventListener("click", () => {
+  const input = document.getElementById("custom-contract-input") as HTMLInputElement;
+  const cid = input.value.trim();
+  if (!StrKey.isValidContract(cid)) {
+    showBanner("Enter a valid Soroban contract address starting with C...", true);
+    return;
+  }
+  localStorage.setItem("paytag_contract_id", cid);
+  void loadInvoices();
+});
+
+document.getElementById("reset-contract-btn")?.addEventListener("click", () => {
+  localStorage.removeItem("paytag_contract_id");
+  const url = new URL(window.location.href);
+  url.searchParams.delete("contract");
+  window.history.replaceState({}, "", url.toString());
+  void loadInvoices();
+});
+
+document.getElementById("deploy-contract-btn")?.addEventListener("click", async () => {
+  if (!activeConfig?.wasmHash) {
+    showBanner("Missing PayTag wasmHash in config.json.", true);
+    return;
+  }
+  const btn = document.getElementById("deploy-contract-btn") as HTMLButtonElement;
+  try {
+    if (!connectedAddress) {
+      await connectWallet();
+      if (!connectedAddress) return;
+    }
+    btn.textContent = "Deploying...";
+    btn.disabled = true;
+
+    const salt = new Uint8Array(32);
+    crypto.getRandomValues(salt);
+
+    const op = Operation.createCustomContract({
+      address: new Address(connectedAddress),
+      wasmHash: hexToBytes(activeConfig.wasmHash),
+      salt,
+      constructorArgs: [
+        new Address(connectedAddress).toScVal(),
+        new Address(connectedAddress).toScVal(),
+        new Address(activeConfig.tokenId).toScVal(),
+      ],
+    });
+
+    const { hash, returnValue } = await sendWithFreighter(op);
+    if (!returnValue) throw new Error("Deployment succeeded but contract address was not returned.");
+    const newContractId = String(scValToNative(returnValue));
+    localStorage.setItem("paytag_contract_id", newContractId);
+    showBanner(
+      `Deployed your own PayTag contract <span class="mono">${newContractId}</span>! Tx: <a href="https://stellar.expert/explorer/testnet/tx/${hash}" target="_blank" rel="noopener noreferrer" class="mono">${hash}</a>`
+    );
+    await loadInvoices();
+  } catch (err) {
+    showBanner(`Contract deployment failed: ${err instanceof Error ? err.message : String(err)}`, true);
+  } finally {
+    btn.textContent = "Deploy My Own PayTag Contract";
+    btn.disabled = false;
+  }
+});
+
+void fetchFiatRates().then(() => void loadInvoices());
