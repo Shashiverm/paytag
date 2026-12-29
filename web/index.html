@@ -287,6 +287,83 @@
       color: var(--muted);
     }
     .error { color: #fca5a5; border-color: rgba(239, 68, 68, 0.4); }
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      align-items: center;
+    }
+    .wallet-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.42rem 0.75rem;
+      font-size: 0.8rem;
+      color: var(--text);
+    }
+    .pay-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      align-items: center;
+      padding-top: 0.35rem;
+      border-top: 1px dashed var(--border);
+    }
+    .pay-input {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.35rem 0.6rem;
+      font-size: 0.82rem;
+      width: 120px;
+    }
+    .tx-banner {
+      background: rgba(34, 197, 94, 0.12);
+      border: 1px solid rgba(34, 197, 94, 0.4);
+      border-radius: 10px;
+      padding: 0.75rem 1rem;
+      margin-bottom: 1rem;
+      font-size: 0.85rem;
+      display: none;
+    }
+    .tx-banner.open { display: block; }
+    .tx-banner.err {
+      background: rgba(239, 68, 68, 0.12);
+      border-color: rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+    }
+    .admin-panel {
+      margin-top: 1.5rem;
+      background: var(--surface);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      border-radius: 12px;
+      padding: 1rem;
+      display: none;
+    }
+    .admin-panel.open { display: block; }
+    .admin-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 0.85rem;
+      margin-top: 0.75rem;
+    }
+    .admin-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.85rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+    .admin-box h3 {
+      margin: 0;
+      font-size: 0.92rem;
+    }
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -325,8 +402,14 @@
         <h1>PayTag Invoices <span class="badge">Testnet · CAP-84</span></h1>
         <span class="subtitle">One Soroban vault, unique W... muxed contract address per invoice</span>
       </div>
-      <button id="refresh-btn" class="primary" type="button">Refresh</button>
+      <div class="header-actions">
+        <span id="wallet-pill" class="wallet-pill" style="display: none;"></span>
+        <button id="connect-wallet-btn" class="secondary" type="button" style="padding: 0.48rem 0.85rem; font-size: 0.84rem;">Connect Freighter</button>
+        <button id="refresh-btn" class="primary" type="button">Refresh</button>
+      </div>
     </header>
+
+    <div id="tx-banner" class="tx-banner" role="status"></div>
 
     <div class="notice">
       <strong>Testnet only &amp; unaudited.</strong> Read-only view (no secret keys in browser).
@@ -398,6 +481,32 @@
       <div id="preview-output" class="w-box" style="margin-top: 0.75rem;">
         <span id="preview-w" class="mono">Waiting for contract config...</span>
         <button id="preview-copy-btn" class="secondary" type="button">Copy W</button>
+      </div>
+    </section>
+
+    <section id="admin-panel" class="admin-panel" aria-label="Merchant Admin Actions">
+      <h2 style="margin: 0 0 0.25rem; font-size: 1.05rem;">Merchant Admin Actions</h2>
+      <div class="subtitle">Signed directly by your connected Freighter admin wallet (no secret keys in browser).</div>
+      <div class="admin-grid">
+        <div class="admin-box">
+          <h3>Create Invoice</h3>
+          <input id="admin-create-id" class="search-input" type="number" min="1" step="1" placeholder="Invoice ID (u64)" />
+          <input id="admin-create-amount" class="search-input" type="number" min="0.0000001" step="any" placeholder="Amount (XLM)" />
+          <button id="admin-create-btn" class="primary" type="button">Create Invoice</button>
+        </div>
+        <div class="admin-box">
+          <h3>Refund Invoice</h3>
+          <input id="admin-refund-id" class="search-input" type="number" min="1" step="1" placeholder="Invoice ID (u64)" />
+          <input id="admin-refund-to" class="search-input" type="text" placeholder="Recipient (G... or C...)" />
+          <input id="admin-refund-amount" class="search-input" type="number" min="0.0000001" step="any" placeholder="Amount (XLM)" />
+          <button id="admin-refund-btn" class="primary" type="button">Refund</button>
+        </div>
+        <div class="admin-box">
+          <h3>Withdraw Funds</h3>
+          <input id="admin-withdraw-to" class="search-input" type="text" placeholder="Destination (G... or C...)" />
+          <input id="admin-withdraw-amount" class="search-input" type="number" min="0.0000001" step="any" placeholder="Amount (XLM)" />
+          <button id="admin-withdraw-btn" class="primary" type="button">Withdraw</button>
+        </div>
       </div>
     </section>
   </div>

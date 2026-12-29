@@ -1,12 +1,19 @@
 import {
   Account,
+  Address,
   Contract,
   TransactionBuilder,
   encodeMuxedContractAddress,
   nativeToScVal,
   rpc,
   scValToNative,
+  xdr,
 } from "@stellar/stellar-sdk";
+import {
+  isConnected,
+  requestAccess,
+  signTransaction,
+} from "@stellar/freighter-api";
 import QRCode from "qrcode";
 
 const DUMMY_SOURCE = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
@@ -21,6 +28,7 @@ interface WebConfig {
   rpcUrl: string;
   networkPassphrase: string;
   contractId: string;
+  tokenId: string;
   txLinks?: Record<string, { paymentTxHash?: string; recordTxHash?: string }>;
 }
 
@@ -35,6 +43,8 @@ interface InvoiceView {
 }
 
 let activeConfig: WebConfig | null = null;
+let contractAdmin: string | null = null;
+let connectedAddress: string | null = null;
 let allInvoices: InvoiceView[] = [];
 let activeFilter = "All";
 let searchQuery = "";
@@ -42,6 +52,20 @@ let searchQuery = "";
 function formatXlm(stroops: bigint): string {
   const n = Number(stroops) / 1e7;
   return `${n.toLocaleString(undefined, { maximumFractionDigits: 7 })} XLM`;
+}
+
+function xlmToStroops(xlmStr: string): bigint {
+  const val = Number(xlmStr);
+  if (!Number.isFinite(val) || val <= 0) {
+    throw new Error("Enter a positive XLM amount.");
+  }
+  return BigInt(Math.round(val * 1e7));
+}
+
+function showBanner(html: string, isError = false): void {
+  const banner = document.getElementById("tx-banner")!;
+  banner.innerHTML = html;
+  banner.className = isError ? "tx-banner open err" : "tx-banner open";
 }
 
 async function simulateRead(
@@ -61,6 +85,145 @@ async function simulateRead(
     throw new Error("RPC simulation failed");
   }
   return scValToNative(sim.result.retval);
+}
+
+async function sendWithFreighter(op: xdr.Operation): Promise<string> {
+  if (!activeConfig) throw new Error("Contract config not loaded");
+  if (!connectedAddress) throw new Error("Connect your Freighter wallet first.");
+
+  const server = new rpc.Server(activeConfig.rpcUrl);
+  const sourceAccount = await server.getAccount(connectedAddress);
+  const tx = new TransactionBuilder(sourceAccount, {
+    fee: "100000",
+    networkPassphrase: activeConfig.networkPassphrase,
+  })
+    .addOperation(op)
+    .setTimeout(60)
+    .build();
+
+  const prepared = await server.prepareTransaction(tx);
+  const signed = await signTransaction(prepared.toXDR(), {
+    address: connectedAddress,
+    networkPassphrase: activeConfig.networkPassphrase,
+  });
+  if (signed.error || !signed.signedTransaction) {
+    throw new Error(signed.error?.message ?? "Freighter signing rejected");
+  }
+
+  const parsedSigned = TransactionBuilder.fromXDR(
+    signed.signedTransaction,
+    activeConfig.networkPassphrase
+  );
+  const sendRes = await server.sendTransaction(parsedSigned);
+  if (sendRes.status !== "PENDING") {
+    throw new Error(`Transaction rejected: ${sendRes.status}`);
+  }
+
+  let getRes = await server.getTransaction(sendRes.hash);
+  while (getRes.status === "NOT_FOUND") {
+    await new Promise((r) => setTimeout(r, 1500));
+    getRes = await server.getTransaction(sendRes.hash);
+  }
+  if (getRes.status !== "SUCCESS") {
+    throw new Error(`Transaction failed (${getRes.status})`);
+  }
+  return sendRes.hash;
+}
+
+async function discoverRecentTxLinks(
+  server: rpc.Server,
+  cfg: WebConfig
+): Promise<Record<string, { paymentTxHash?: string; recordTxHash?: string }>> {
+  const discovered: Record<string, { paymentTxHash?: string; recordTxHash?: string }> = {};
+  try {
+    const latest = await server.getLatestLedger();
+    const startLedger = Math.max(1, latest.sequence - 5000);
+    const transferTopic = xdr.ScVal.scvSymbol("transfer").toXDR("base64");
+    const destTopic = new Address(cfg.contractId).toScVal().toXDR("base64");
+
+    const [sacEvents, paytagEvents] = await Promise.all([
+      server.getEvents({
+        startLedger,
+        limit: 100,
+        filters: [
+          {
+            type: "contract",
+            contractIds: [cfg.tokenId],
+            topics: [[transferTopic, "*", destTopic, "**"]],
+          },
+        ],
+      }),
+      server.getEvents({
+        startLedger,
+        limit: 100,
+        filters: [{ type: "contract", contractIds: [cfg.contractId] }],
+      }),
+    ]);
+
+    for (const ev of sacEvents.events) {
+      const val = scValToNative(ev.value) as Record<string, unknown> | null;
+      if (val && typeof val === "object" && val.to_muxed_id !== undefined) {
+        const idStr = String(val.to_muxed_id);
+        discovered[idStr] = { ...discovered[idStr], paymentTxHash: ev.txHash };
+      }
+    }
+
+    for (const ev of paytagEvents.events) {
+      const topics = ev.topic.map((t) => scValToNative(t) as unknown);
+      if (topics[1] === "payment_recorded") {
+        const val = scValToNative(ev.value) as Record<string, unknown> | null;
+        if (val && typeof val === "object" && val.id !== undefined) {
+          const idStr = String(val.id);
+          discovered[idStr] = { ...discovered[idStr], recordTxHash: ev.txHash };
+        }
+      }
+    }
+  } catch {
+    // Non-fatal: fall back to config.json txLinks if RPC window is pruned
+  }
+  return discovered;
+}
+
+function updateAdminVisibility(): void {
+  const panel = document.getElementById("admin-panel");
+  if (!panel) return;
+  if (connectedAddress && contractAdmin && connectedAddress === contractAdmin) {
+    panel.classList.add("open");
+  } else {
+    panel.classList.remove("open");
+  }
+}
+
+async function connectWallet(): Promise<void> {
+  try {
+    const conn = await Promise.race([
+      isConnected(),
+      new Promise<{ isConnected: boolean }>((resolve) =>
+        setTimeout(() => resolve({ isConnected: false }), 2500)
+      ),
+    ]);
+    if (!conn.isConnected) {
+      showBanner(
+        `Freighter wallet extension not detected. Install <a href="https://www.freighter.app/" target="_blank" rel="noopener noreferrer">Freighter</a> and switch it to <strong>Testnet</strong> to sign real transactions.`,
+        true
+      );
+      return;
+    }
+    const access = await requestAccess();
+    if (access.error || !access.publicKey) {
+      throw new Error(access.error?.message ?? "Wallet access denied");
+    }
+    connectedAddress = access.publicKey;
+    const pill = document.getElementById("wallet-pill")!;
+    pill.textContent = `${connectedAddress.slice(0, 6)}…${connectedAddress.slice(-6)}`;
+    pill.style.display = "inline-flex";
+    document.getElementById("connect-wallet-btn")!.textContent = "Wallet Connected";
+    updateAdminVisibility();
+    showBanner(`Connected Freighter wallet <span class="mono">${connectedAddress}</span> (Testnet).`);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    showBanner(`Wallet connection failed: ${msg}`, true);
+  }
 }
 
 async function openQrModal(title: string, wAddress: string): Promise<void> {
@@ -113,6 +276,8 @@ function renderInvoices(): void {
       inv.amount > 0n
         ? Math.min(100, Number((inv.paid * 100n) / inv.amount))
         : 0;
+    const remaining = inv.amount > inv.paid ? inv.amount - inv.paid : inv.amount;
+    const defaultXlm = (Number(remaining) / 1e7).toString();
 
     const card = document.createElement("article");
     card.className = "card";
@@ -135,11 +300,15 @@ function renderInvoices(): void {
           <button class="secondary qr-btn" type="button" data-id="${inv.id}" data-w="${inv.wAddress}">QR</button>
         </div>
       </div>
+      <div class="pay-row">
+        <input class="pay-input" type="number" min="0.0000001" step="any" value="${defaultXlm}" data-pay-input="${inv.id}" aria-label="Pay XLM amount for invoice ${inv.id}" />
+        <button class="secondary pay-btn" type="button" data-pay-id="${inv.id}" data-pay-w="${inv.wAddress}">Pay with Freighter (XLM)</button>
+      </div>
       <div class="links">
         ${
           inv.paymentTxHash
             ? `<a href="https://stellar.expert/explorer/testnet/tx/${inv.paymentTxHash}" target="_blank" rel="noopener noreferrer">Payment Tx (${inv.paymentTxHash.slice(0, 8)}…)</a>`
-            : `<span class="label">No recorded payment tx link</span>`
+            : `<span class="label">No recorded payment tx link yet</span>`
         }
         ${
           inv.recordTxHash
@@ -171,6 +340,46 @@ function renderInvoices(): void {
       if (w) void openQrModal(`Invoice #${id}`, w);
     });
   });
+
+  document.querySelectorAll(".pay-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-pay-id") ?? "";
+      const w = btn.getAttribute("data-pay-w") ?? "";
+      const input = document.querySelector(`[data-pay-input="${id}"]`) as HTMLInputElement | null;
+      if (!activeConfig || !input) return;
+
+      try {
+        if (!connectedAddress) {
+          await connectWallet();
+          if (!connectedAddress) return;
+        }
+        const stroops = xlmToStroops(input.value);
+        btn.textContent = "Signing...";
+        (btn as HTMLButtonElement).disabled = true;
+
+        const tokenSac = new Contract(activeConfig.tokenId);
+        const txHash = await sendWithFreighter(
+          tokenSac.call(
+            "transfer",
+            new Address(connectedAddress).toScVal(),
+            Address.fromString(w).toScVal(),
+            nativeToScVal(stroops, { type: "i128" })
+          )
+        );
+
+        showBanner(
+          `Payment submitted for Invoice #${id}! Tx: <a href="https://stellar.expert/explorer/testnet/tx/${txHash}" target="_blank" rel="noopener noreferrer" class="mono">${txHash}</a> (waiting for watcher to call <code>record_payment</code>).`
+        );
+        await loadInvoices();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        showBanner(`Payment failed: ${msg}`, true);
+      } finally {
+        btn.textContent = "Pay with Freighter (XLM)";
+        (btn as HTMLButtonElement).disabled = false;
+      }
+    });
+  });
 }
 
 async function loadInvoices(): Promise<void> {
@@ -191,10 +400,16 @@ async function loadInvoices(): Promise<void> {
     const server = new rpc.Server(cfg.rpcUrl);
     const contract = new Contract(cfg.contractId);
 
-    const [idsRaw, withdrawableRaw] = await Promise.all([
+    const [idsRaw, withdrawableRaw, configRaw, discoveredLinks] = await Promise.all([
       simulateRead(server, cfg.networkPassphrase, contract.call("list_invoice_ids")),
       simulateRead(server, cfg.networkPassphrase, contract.call("get_withdrawable")),
+      simulateRead(server, cfg.networkPassphrase, contract.call("get_config")),
+      discoverRecentTxLinks(server, cfg),
     ]);
+
+    const cfgObj = configRaw as { admin?: string } | null;
+    contractAdmin = cfgObj?.admin ? String(cfgObj.admin) : null;
+    updateAdminVisibility();
 
     const ids = (idsRaw as Array<bigint | number | string>) ?? [];
     const withdrawable = BigInt(withdrawableRaw as string | number | bigint);
@@ -219,15 +434,16 @@ async function loadInvoices(): Promise<void> {
       const idStr = String(inv.id);
       const rawStatus = Array.isArray(inv.status) ? String(inv.status[0]) : String(inv.status);
       const status = STATUS_MAP[rawStatus] ?? rawStatus;
-      const links = cfg.txLinks?.[idStr] ?? {};
+      const staticLinks = cfg.txLinks?.[idStr] ?? {};
+      const liveLinks = discoveredLinks[idStr] ?? {};
       return {
         id: idStr,
         amount: BigInt(inv.amount),
         paid: BigInt(inv.paid),
         status,
         wAddress: encodeMuxedContractAddress(cfg.contractId, idStr),
-        paymentTxHash: links.paymentTxHash,
-        recordTxHash: links.recordTxHash,
+        paymentTxHash: liveLinks.paymentTxHash ?? staticLinks.paymentTxHash,
+        recordTxHash: liveLinks.recordTxHash ?? staticLinks.recordTxHash,
       };
     });
 
@@ -251,6 +467,7 @@ async function loadInvoices(): Promise<void> {
   }
 }
 
+document.getElementById("connect-wallet-btn")?.addEventListener("click", () => void connectWallet());
 document.getElementById("refresh-btn")?.addEventListener("click", () => void loadInvoices());
 
 document.querySelectorAll(".filter-btn").forEach((btn) => {
@@ -294,6 +511,60 @@ document.getElementById("qr-close-btn")?.addEventListener("click", () => {
 document.getElementById("qr-modal")?.addEventListener("click", (e) => {
   if (e.target === e.currentTarget) {
     document.getElementById("qr-modal")?.classList.remove("open");
+  }
+});
+
+document.getElementById("admin-create-btn")?.addEventListener("click", async () => {
+  if (!activeConfig) return;
+  try {
+    const id = BigInt((document.getElementById("admin-create-id") as HTMLInputElement).value);
+    const stroops = xlmToStroops((document.getElementById("admin-create-amount") as HTMLInputElement).value);
+    const paytag = new Contract(activeConfig.contractId);
+    const txHash = await sendWithFreighter(
+      paytag.call("create_invoice", nativeToScVal(id, { type: "u64" }), nativeToScVal(stroops, { type: "i128" }))
+    );
+    showBanner(`Created Invoice #${id}! Tx: <a href="https://stellar.expert/explorer/testnet/tx/${txHash}" target="_blank" rel="noopener noreferrer" class="mono">${txHash}</a>`);
+    await loadInvoices();
+  } catch (err) {
+    showBanner(`Create invoice failed: ${err instanceof Error ? err.message : String(err)}`, true);
+  }
+});
+
+document.getElementById("admin-refund-btn")?.addEventListener("click", async () => {
+  if (!activeConfig) return;
+  try {
+    const id = BigInt((document.getElementById("admin-refund-id") as HTMLInputElement).value);
+    const to = (document.getElementById("admin-refund-to") as HTMLInputElement).value.trim();
+    const stroops = xlmToStroops((document.getElementById("admin-refund-amount") as HTMLInputElement).value);
+    const paytag = new Contract(activeConfig.contractId);
+    const txHash = await sendWithFreighter(
+      paytag.call(
+        "refund",
+        nativeToScVal(id, { type: "u64" }),
+        Address.fromString(to).toScVal(),
+        nativeToScVal(stroops, { type: "i128" })
+      )
+    );
+    showBanner(`Refunded Invoice #${id}! Tx: <a href="https://stellar.expert/explorer/testnet/tx/${txHash}" target="_blank" rel="noopener noreferrer" class="mono">${txHash}</a>`);
+    await loadInvoices();
+  } catch (err) {
+    showBanner(`Refund failed: ${err instanceof Error ? err.message : String(err)}`, true);
+  }
+});
+
+document.getElementById("admin-withdraw-btn")?.addEventListener("click", async () => {
+  if (!activeConfig) return;
+  try {
+    const to = (document.getElementById("admin-withdraw-to") as HTMLInputElement).value.trim();
+    const stroops = xlmToStroops((document.getElementById("admin-withdraw-amount") as HTMLInputElement).value);
+    const paytag = new Contract(activeConfig.contractId);
+    const txHash = await sendWithFreighter(
+      paytag.call("withdraw", Address.fromString(to).toScVal(), nativeToScVal(stroops, { type: "i128" }))
+    );
+    showBanner(`Withdrew funds! Tx: <a href="https://stellar.expert/explorer/testnet/tx/${txHash}" target="_blank" rel="noopener noreferrer" class="mono">${txHash}</a>`);
+    await loadInvoices();
+  } catch (err) {
+    showBanner(`Withdraw failed: ${err instanceof Error ? err.message : String(err)}`, true);
   }
 });
 

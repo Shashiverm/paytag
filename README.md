@@ -4,9 +4,9 @@
 
 ## Links
 
-- **Repository**: https://github.com/Shashiverm/steller_full_orbit_hackthon
-- **Live Web Dashboard**: `TODO: Add your deployed URL (e.g. GitHub Pages / Vercel serving web/)`
-- **YouTube Demo Video**: `TODO: Add your YouTube demo link`
+- **Repository**: https://github.com/Shashiverm/paytag
+- **Live Web Dashboard**: https://paytag.netlify.app/
+- **YouTube Demo Video**: `https://youtu.be/v_Wqg-9O9uI`
 - **Hackathon**: https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail
 
 ## Screenshots
@@ -43,7 +43,7 @@ Payer ──(SAC transfer to W... address)──▶ Stellar Asset Contract (XLM 
 
 1. **Soroban Contract (`contracts/paytag/src/lib.rs`)**: Rust (`soroban-sdk` v30.1.0). Stores `admin`, `watcher`, and `token` once in `__constructor`, manages invoices, enforces `Underpaid` lockup on `withdraw`, emits `#[contractevent]`s, and extends instance/persistent storage TTLs.
 2. **TypeScript Watcher (`watcher/lib.ts`, `watcher/index.ts`)**: Uses `@stellar/stellar-sdk` v17.5.0. Polls `getEvents` filtered to the configured token contract and destination contract ID, extracts `to_muxed_id`, skips duplicates, logs unknown invoice IDs for manual review, calls `record_payment`, and persists the RPC cursor.
-3. **Web Dashboard (`web/index.html`, `web/app.ts`)**: Mobile-friendly read-only dashboard (zero secret keys in the browser) that queries Stellar Testnet RPC directly for invoice states and `get_withdrawable()`, provides status filters, search, a scannable `W...` QR code modal, a deterministic `W...` address previewer, and Stellar Expert transaction links.
+3. **Web Dashboard (`web/index.html`, `web/app.ts`)**: Mobile-friendly dashboard (zero secret keys in the browser) that queries Stellar Testnet RPC directly for invoice states, `get_withdrawable()`, and recent `getEvents` transaction links, supports **Freighter wallet** (`@stellar/freighter-api`) for real on-chain payments and admin actions (`create_invoice`, `refund`, `withdraw`), and includes status filters, search, a scannable `W...` QR code modal, and a deterministic `W...` address previewer.
 
 ## Important Disclaimers & Limitations
 
