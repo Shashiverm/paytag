@@ -3,196 +3,288 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PayTag — CAP-84 Muxed Contract Invoices</title>
+  <title>PayTag — CAP-84 Muxed Contract Invoicing</title>
   <link rel="icon" href="data:," />
   <style>
     :root {
-      --bg: #0b1020;
-      --surface: #131a2e;
-      --surface-2: #0f1526;
-      --border: #253052;
-      --text: #eef2ff;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --paid: #22c55e;
-      --underpaid: #f59e0b;
-      --overpaid: #a855f7;
-      --open: #64748b;
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-muted: #f1f5f9;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --ink: #0f172a;
+      --ink-secondary: #475569;
+      --ink-muted: #64748b;
+      --accent: #0f172a;
+      --link: #0284c7;
+      --paid-bg: #ecfdf5;
+      --paid-fg: #047857;
+      --paid-bd: #a7f3d0;
+      --under-bg: #fffbeb;
+      --under-fg: #b45309;
+      --under-bd: #fde68a;
+      --over-bg: #f5f3ff;
+      --over-fg: #6d28d9;
+      --over-bd: #ddd6fe;
+      --open-bg: #f1f5f9;
+      --open-fg: #475569;
+      --open-bd: #cbd5e1;
+      --danger-bg: #fef2f2;
+      --danger-fg: #b91c1c;
+      --danger-bd: #fecaca;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       background: var(--bg);
-      color: var(--text);
+      color: var(--ink);
       line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
     }
-    .container {
-      max-width: 1020px;
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .topbar-inner {
+      max-width: 1160px;
       margin: 0 auto;
-      padding: 1.25rem 1rem 3rem;
-    }
-    header {
+      padding: 0.75rem 1.25rem;
       display: flex;
       flex-wrap: wrap;
-      justify-content: space-between;
       align-items: center;
+      justify-content: space-between;
       gap: 0.75rem;
-      margin-bottom: 1rem;
     }
     .brand {
       display: flex;
-      flex-direction: column;
-      gap: 0.15rem;
-    }
-    h1 {
-      margin: 0;
-      font-size: 1.5rem;
-      letter-spacing: -0.02em;
-      display: flex;
       align-items: center;
-      gap: 0.5rem;
-      flex-wrap: wrap;
+      gap: 0.65rem;
     }
-    .subtitle {
+    .logo-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      background: var(--ink);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
       font-size: 0.85rem;
-      color: var(--muted);
+      letter-spacing: -0.03em;
     }
-    .badge {
-      display: inline-block;
-      padding: 0.2rem 0.6rem;
-      border-radius: 999px;
+    .brand-name {
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: -0.02em;
+    }
+    .net-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
       font-size: 0.75rem;
       font-weight: 600;
-      background: rgba(56, 189, 248, 0.15);
-      color: var(--accent);
-      border: 1px solid rgba(56, 189, 248, 0.35);
-    }
-    .notice {
-      background: var(--surface);
+      color: var(--ink-secondary);
+      background: var(--surface-muted);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 0.8rem 1rem;
-      font-size: 0.84rem;
-      color: var(--muted);
-      margin-bottom: 1rem;
+      padding: 0.15rem 0.55rem;
+      border-radius: 999px;
     }
-    .meta {
+    .net-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #10b981;
+    }
+    .header-actions {
       display: flex;
       flex-wrap: wrap;
-      gap: 0.6rem 1.5rem;
       align-items: center;
-      justify-content: space-between;
+      gap: 0.5rem;
+    }
+    .wallet-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      background: var(--surface-muted);
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      padding: 0.38rem 0.65rem;
+      font-size: 0.8rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: var(--ink);
+    }
+    button {
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .btn-primary {
+      background: var(--ink);
+      color: #ffffff;
+      border: 1px solid var(--ink);
+      border-radius: 6px;
+      padding: 0.42rem 0.85rem;
+      font-size: 0.83rem;
+      font-weight: 600;
+    }
+    .btn-primary:hover { background: #1e293b; }
+    .btn-secondary {
       background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 0.8rem 1rem;
+      color: var(--ink);
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      padding: 0.4rem 0.75rem;
+      font-size: 0.82rem;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .btn-secondary:hover { background: var(--surface-muted); }
+    .btn-xs {
+      background: var(--surface);
+      color: var(--ink-secondary);
+      border: 1px solid var(--border-strong);
+      border-radius: 5px;
+      padding: 0.22rem 0.55rem;
+      font-size: 0.75rem;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .btn-xs:hover { background: var(--surface-muted); color: var(--ink); }
+    .page {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 1.5rem 1.25rem 3.5rem;
+    }
+    .tx-banner {
+      display: none;
+      padding: 0.75rem 1rem;
+      border-radius: 8px;
       margin-bottom: 1rem;
       font-size: 0.85rem;
+      background: var(--paid-bg);
+      color: var(--paid-fg);
+      border: 1px solid var(--paid-bd);
     }
-    .stats {
+    .tx-banner.open { display: block; }
+    .tx-banner.err {
+      background: var(--danger-bg);
+      color: var(--danger-fg);
+      border-color: var(--danger-bd);
+    }
+    .layout {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-      gap: 0.75rem;
-      margin-bottom: 1rem;
+      grid-template-columns: minmax(0, 1fr) 330px;
+      gap: 1.5rem;
+      align-items: start;
     }
-    .stat {
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 0.85rem 1rem;
+      margin-bottom: 1rem;
+      overflow: hidden;
     }
-    .stat-label {
+    @media (max-width: 600px) {
+      .kpi-strip { grid-template-columns: 1fr; }
+    }
+    .kpi {
+      padding: 0.9rem 1.1rem;
+      border-right: 1px solid var(--border);
+    }
+    .kpi:last-child { border-right: none; }
+    @media (max-width: 600px) {
+      .kpi { border-right: none; border-bottom: 1px solid var(--border); }
+      .kpi:last-child { border-bottom: none; }
+    }
+    .kpi-label {
       font-size: 0.75rem;
-      color: var(--muted);
+      font-weight: 600;
+      color: var(--ink-muted);
       text-transform: uppercase;
       letter-spacing: 0.04em;
     }
-    .stat-value {
-      font-size: 1.25rem;
+    .kpi-val {
+      font-size: 1.35rem;
       font-weight: 700;
-      margin-top: 0.2rem;
+      font-variant-numeric: tabular-nums;
+      margin-top: 0.15rem;
+      letter-spacing: -0.02em;
     }
-    .stat-sub {
+    .kpi-sub {
       font-size: 0.75rem;
-      color: var(--muted);
+      color: var(--ink-muted);
+      margin-top: 0.1rem;
     }
     .toolbar {
       display: flex;
       flex-wrap: wrap;
-      gap: 0.75rem;
+      gap: 0.65rem;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 1rem;
+      margin-bottom: 0.85rem;
     }
-    .filters {
-      display: flex;
+    .tabs {
+      display: inline-flex;
+      background: var(--surface-muted);
+      padding: 3px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
       flex-wrap: wrap;
-      gap: 0.4rem;
     }
     .filter-btn {
-      background: var(--surface);
-      color: var(--muted);
-      border: 1px solid var(--border);
-      border-radius: 999px;
-      padding: 0.35rem 0.8rem;
-      font-size: 0.8rem;
+      background: transparent;
+      border: none;
+      border-radius: 5px;
+      padding: 0.3rem 0.65rem;
+      font-size: 0.78rem;
       font-weight: 600;
-      cursor: pointer;
+      color: var(--ink-secondary);
     }
     .filter-btn.active {
-      background: rgba(56, 189, 248, 0.18);
-      color: var(--accent);
-      border-color: var(--accent);
-    }
-    .search-input {
       background: var(--surface);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 0.45rem 0.75rem;
-      font-size: 0.85rem;
-      min-width: 220px;
-      flex: 1 1 220px;
-      max-width: 320px;
+      color: var(--ink);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
     }
-    .mono {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      word-break: break-all;
+    .toolbar-right {
+      display: flex;
+      gap: 0.5rem;
+      align-items: center;
+      flex: 1 1 240px;
+      justify-content: flex-end;
     }
-    a { color: var(--accent); text-decoration: none; }
-    a:hover { text-decoration: underline; }
-    button.primary {
-      background: var(--accent);
-      color: #06121f;
-      border: none;
-      border-radius: 8px;
-      padding: 0.5rem 0.95rem;
-      font-weight: 600;
-      cursor: pointer;
-      font-size: 0.85rem;
-    }
-    button.secondary {
-      background: transparent;
-      color: var(--text);
-      border: 1px solid var(--border);
+    .input {
+      background: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--border-strong);
       border-radius: 6px;
-      padding: 0.25rem 0.6rem;
-      font-size: 0.75rem;
-      font-weight: 600;
-      cursor: pointer;
-      white-space: nowrap;
+      padding: 0.38rem 0.65rem;
+      font-size: 0.83rem;
+      font-family: inherit;
+      width: 100%;
     }
+    .input:focus {
+      outline: 2px solid rgba(2, 132, 199, 0.25);
+      border-color: var(--link);
+    }
+    .search-input { max-width: 240px; }
     .cards {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 0.85rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
     }
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 1rem;
+      border-radius: 10px;
+      padding: 1rem 1.1rem;
       display: flex;
       flex-direction: column;
       gap: 0.65rem;
@@ -203,171 +295,140 @@
       align-items: center;
       gap: 0.5rem;
     }
-    .inv-id { font-weight: 700; font-size: 1.05rem; }
-    .status {
-      padding: 0.2rem 0.65rem;
-      border-radius: 999px;
-      font-size: 0.75rem;
-      font-weight: 700;
-      text-transform: uppercase;
+    .inv-title {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
     }
-    .status-Open { background: rgba(100,116,139,0.2); color: #cbd5e1; }
-    .status-Underpaid { background: rgba(245,158,11,0.2); color: #fbbf24; }
-    .status-Paid { background: rgba(34,197,94,0.2); color: #4ade80; }
-    .status-Overpaid { background: rgba(168,85,247,0.2); color: #c084fc; }
-    .row {
+    .inv-id {
+      font-weight: 700;
+      font-size: 0.98rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .status {
+      padding: 0.14rem 0.55rem;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      border: 1px solid transparent;
+    }
+    .status-Open { background: var(--open-bg); color: var(--open-fg); border-color: var(--open-bd); }
+    .status-Underpaid { background: var(--under-bg); color: var(--under-fg); border-color: var(--under-bd); }
+    .status-Paid { background: var(--paid-bg); color: var(--paid-fg); border-color: var(--paid-bd); }
+    .status-Overpaid { background: var(--over-bg); color: var(--over-fg); border-color: var(--over-bd); }
+    .amounts {
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
       gap: 0.35rem 1rem;
-      font-size: 0.875rem;
+      font-size: 0.85rem;
+      font-variant-numeric: tabular-nums;
     }
-    .label { color: var(--muted); }
+    .muted { color: var(--ink-muted); }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      word-break: break-all;
+    }
+    a { color: var(--link); text-decoration: none; }
+    a:hover { text-decoration: underline; }
     .progress-track {
-      height: 6px;
-      background: var(--surface-2);
+      height: 5px;
+      background: var(--surface-muted);
       border-radius: 999px;
       overflow: hidden;
-      border: 1px solid var(--border);
     }
-    .progress-fill {
-      height: 100%;
-      background: var(--accent);
-      transition: width 0.25s ease;
-    }
-    .progress-fill.Paid { background: var(--paid); }
-    .progress-fill.Underpaid { background: var(--underpaid); }
-    .progress-fill.Overpaid { background: var(--overpaid); }
+    .progress-fill { height: 100%; background: var(--ink); }
+    .progress-fill.Paid { background: #10b981; }
+    .progress-fill.Underpaid { background: #f59e0b; }
+    .progress-fill.Overpaid { background: #8b5cf6; }
     .w-box {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 0.5rem;
-      background: var(--surface-2);
+      background: var(--surface-muted);
       border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 0.5rem 0.75rem;
-      font-size: 0.8rem;
+      border-radius: 6px;
+      padding: 0.45rem 0.65rem;
+      font-size: 0.78rem;
     }
-    .w-actions {
+    .w-actions { display: flex; gap: 0.35rem; }
+    .card-footer {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.6rem;
+      padding-top: 0.45rem;
+      border-top: 1px solid var(--border);
+    }
+    .pay-row {
       display: flex;
       gap: 0.4rem;
+      align-items: center;
     }
+    .pay-input { width: 96px; padding: 0.25rem 0.5rem; font-size: 0.8rem; }
     .links {
       display: flex;
       flex-wrap: wrap;
       gap: 0.75rem;
-      font-size: 0.82rem;
+      font-size: 0.78rem;
     }
-    .generator {
-      margin-top: 1.5rem;
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+    .panel {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 12px;
+      border-radius: 10px;
       padding: 1rem;
     }
-    .generator h2 {
-      margin: 0 0 0.4rem;
-      font-size: 1.05rem;
+    .panel h2 {
+      margin: 0 0 0.25rem;
+      font-size: 0.92rem;
+      font-weight: 700;
     }
-    .gen-row {
+    .panel-desc {
+      font-size: 0.78rem;
+      color: var(--ink-muted);
+      margin-bottom: 0.75rem;
+    }
+    .kv {
       display: flex;
-      flex-wrap: wrap;
-      gap: 0.6rem;
-      margin-top: 0.6rem;
-      align-items: center;
+      flex-direction: column;
+      gap: 0.5rem;
+      font-size: 0.78rem;
     }
+    .kv-label { color: var(--ink-muted); font-weight: 600; }
+    .disclosure {
+      font-size: 0.77rem;
+      color: var(--ink-secondary);
+      line-height: 1.5;
+    }
+    .disclosure ul {
+      margin: 0.4rem 0 0;
+      padding-left: 1.1rem;
+    }
+    .admin-panel { display: none; }
+    .admin-panel.open { display: block; }
+    .stack { display: flex; flex-direction: column; gap: 0.45rem; margin-top: 0.65rem; }
     .empty, .error {
-      padding: 1.25rem;
+      padding: 1.5rem;
       text-align: center;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 10px;
-      color: var(--muted);
+      color: var(--ink-muted);
+      font-size: 0.88rem;
     }
-    .error { color: #fca5a5; border-color: rgba(239, 68, 68, 0.4); }
-    .header-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.5rem;
-      align-items: center;
-    }
-    .wallet-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.45rem;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 0.42rem 0.75rem;
-      font-size: 0.8rem;
-      color: var(--text);
-    }
-    .pay-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.5rem;
-      align-items: center;
-      padding-top: 0.35rem;
-      border-top: 1px dashed var(--border);
-    }
-    .pay-input {
-      background: var(--surface-2);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 0.35rem 0.6rem;
-      font-size: 0.82rem;
-      width: 120px;
-    }
-    .tx-banner {
-      background: rgba(34, 197, 94, 0.12);
-      border: 1px solid rgba(34, 197, 94, 0.4);
-      border-radius: 10px;
-      padding: 0.75rem 1rem;
-      margin-bottom: 1rem;
-      font-size: 0.85rem;
-      display: none;
-    }
-    .tx-banner.open { display: block; }
-    .tx-banner.err {
-      background: rgba(239, 68, 68, 0.12);
-      border-color: rgba(239, 68, 68, 0.4);
-      color: #fca5a5;
-    }
-    .admin-panel {
-      margin-top: 1.5rem;
-      background: var(--surface);
-      border: 1px solid rgba(56, 189, 248, 0.4);
-      border-radius: 12px;
-      padding: 1rem;
-      display: none;
-    }
-    .admin-panel.open { display: block; }
-    .admin-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-      gap: 0.85rem;
-      margin-top: 0.75rem;
-    }
-    .admin-box {
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 0.85rem;
-      display: flex;
-      flex-direction: column;
-      gap: 0.5rem;
-    }
-    .admin-box h3 {
-      margin: 0;
-      font-size: 0.92rem;
-    }
+    .error { color: var(--danger-fg); background: var(--danger-bg); border-color: var(--danger-bd); }
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(5, 8, 18, 0.78);
+      background: rgba(15, 23, 42, 0.55);
       display: none;
       align-items: center;
       justify-content: center;
@@ -378,145 +439,164 @@
     .modal {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 14px;
+      border-radius: 12px;
       padding: 1.25rem;
-      max-width: 360px;
+      max-width: 380px;
       width: 100%;
       text-align: center;
+      box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.15);
     }
     .modal img {
-      width: 220px;
-      height: 220px;
+      width: 210px;
+      height: 210px;
+      border: 1px solid var(--border);
       border-radius: 8px;
-      background: #fff;
-      padding: 0.5rem;
+      padding: 0.4rem;
       margin: 0.75rem auto;
       display: block;
     }
   </style>
 </head>
 <body>
-  <div class="container">
-    <header>
+  <header class="topbar">
+    <div class="topbar-inner">
       <div class="brand">
-        <h1>PayTag Invoices <span class="badge">Testnet · CAP-84</span></h1>
-        <span class="subtitle">One Soroban vault, unique W... muxed contract address per invoice</span>
+        <div class="logo-mark">PT</div>
+        <div>
+          <span class="brand-name">PayTag</span>
+          <span class="net-tag"><span class="net-dot"></span>Testnet · CAP-84</span>
+        </div>
       </div>
       <div class="header-actions">
         <span id="wallet-pill" class="wallet-pill" style="display: none;"></span>
-        <button id="connect-wallet-btn" class="secondary" type="button" style="padding: 0.48rem 0.85rem; font-size: 0.84rem;">Connect Freighter</button>
-        <button id="refresh-btn" class="primary" type="button">Refresh</button>
+        <button id="connect-wallet-btn" class="btn-secondary" type="button">Connect Freighter</button>
+        <button id="refresh-btn" class="btn-primary" type="button">Refresh</button>
       </div>
-    </header>
+    </div>
+  </header>
 
+  <div class="page">
     <div id="tx-banner" class="tx-banner" role="status"></div>
 
-    <div class="notice">
-      <strong>Testnet only &amp; unaudited.</strong> Read-only view (no secret keys in browser).
-      The watcher is trusted to report payments. Many wallets may not yet support <code>W...</code> muxed contract addresses.
-    </div>
-
-    <div class="meta">
+    <div class="layout">
       <div>
-        <span class="label">Contract:</span>
-        <a id="contract-link" class="mono" target="_blank" rel="noopener noreferrer">Loading...</a>
+        <section class="kpi-strip" aria-label="Ledger summary">
+          <div class="kpi">
+            <div class="kpi-label">Invoices</div>
+            <div id="stat-total" class="kpi-val">—</div>
+            <div id="stat-breakdown" class="kpi-sub">Loading ledger...</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Total Collected</div>
+            <div id="stat-collected" class="kpi-val">—</div>
+            <div class="kpi-sub">Recorded on-chain</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Withdrawable</div>
+            <div id="stat-withdrawable" class="kpi-val">—</div>
+            <div class="kpi-sub">Excludes underpaid lockup</div>
+          </div>
+        </section>
+
+        <div class="toolbar">
+          <div class="tabs" role="group" aria-label="Filter by status">
+            <button class="filter-btn active" data-filter="All" type="button">All</button>
+            <button class="filter-btn" data-filter="Paid" type="button">Paid</button>
+            <button class="filter-btn" data-filter="Underpaid" type="button">Underpaid</button>
+            <button class="filter-btn" data-filter="Overpaid" type="button">Overpaid</button>
+            <button class="filter-btn" data-filter="Open" type="button">Open</button>
+          </div>
+          <div class="toolbar-right">
+            <input
+              id="search-input"
+              class="input search-input"
+              type="search"
+              placeholder="Filter #ID or W address..."
+              aria-label="Search invoices"
+            />
+            <button id="export-csv-btn" class="btn-secondary" type="button">Export CSV</button>
+          </div>
+        </div>
+
+        <main id="invoice-list" class="cards">
+          <div class="empty">Loading invoices from Stellar Testnet RPC...</div>
+        </main>
       </div>
-      <div id="last-updated" class="label"></div>
+
+      <aside class="sidebar">
+        <section class="panel" aria-label="CAP-84 Address Inspector">
+          <h2>CAP-84 W-Address Inspector</h2>
+          <div class="panel-desc">Derive the muxed contract address and SEP-7 payment URI for any invoice ID.</div>
+          <div style="display: flex; gap: 0.45rem;">
+            <input id="preview-id" class="input" type="number" min="0" step="1" value="42" aria-label="Invoice ID to preview" />
+            <button id="preview-qr-btn" class="btn-secondary" type="button">QR</button>
+          </div>
+          <div class="w-box" style="margin-top: 0.65rem;">
+            <span id="preview-w" class="mono">Loading...</span>
+            <button id="preview-copy-btn" class="btn-xs" type="button">Copy</button>
+          </div>
+          <div style="margin-top: 0.55rem; font-size: 0.75rem;">
+            <span class="kv-label">SEP-0007 URI:</span>
+            <div id="preview-sep7" class="mono muted" style="margin-top: 0.15rem;">—</div>
+          </div>
+        </section>
+
+        <section class="panel" aria-label="Contract Details">
+          <h2>Contract &amp; Ledger</h2>
+          <div class="kv">
+            <div>
+              <div class="kv-label">PayTag Contract</div>
+              <a id="contract-link" class="mono" target="_blank" rel="noopener noreferrer">Loading...</a>
+            </div>
+            <div>
+              <div class="kv-label">Token (XLM SAC)</div>
+              <a id="token-link" class="mono" target="_blank" rel="noopener noreferrer">—</a>
+            </div>
+            <div id="last-updated" class="muted"></div>
+          </div>
+        </section>
+
+        <section class="panel disclosure" aria-label="Disclosures">
+          <h2>Testnet Disclosures</h2>
+          <ul>
+            <li><strong>Testnet only &amp; unaudited.</strong> Do not use with real funds.</li>
+            <li>The <strong>watcher</strong> is trusted to report SAC transfer events.</li>
+            <li>Many wallets may not yet support <code>W...</code> muxed contract addresses.</li>
+            <li>No secret keys are stored in the browser; Freighter signs all wallet actions.</li>
+          </ul>
+        </section>
+
+        <section id="admin-panel" class="panel admin-panel" aria-label="Merchant Admin">
+          <h2>Merchant Admin</h2>
+          <div class="panel-desc">Authorized as contract admin via Freighter.</div>
+          <div class="stack">
+            <input id="admin-create-id" class="input" type="number" min="1" step="1" placeholder="New Invoice ID (u64)" />
+            <input id="admin-create-amount" class="input" type="number" min="0.0000001" step="any" placeholder="Amount (XLM)" />
+            <button id="admin-create-btn" class="btn-primary" type="button">Create Invoice</button>
+          </div>
+          <div class="stack" style="margin-top: 0.9rem; padding-top: 0.75rem; border-top: 1px solid var(--border);">
+            <input id="admin-refund-id" class="input" type="number" min="1" step="1" placeholder="Refund Invoice ID" />
+            <input id="admin-refund-to" class="input" type="text" placeholder="Recipient (G... or C...)" />
+            <input id="admin-refund-amount" class="input" type="number" min="0.0000001" step="any" placeholder="Refund (XLM)" />
+            <button id="admin-refund-btn" class="btn-secondary" type="button">Refund Invoice</button>
+          </div>
+          <div class="stack" style="margin-top: 0.9rem; padding-top: 0.75rem; border-top: 1px solid var(--border);">
+            <input id="admin-withdraw-to" class="input" type="text" placeholder="Withdraw To (G... or C...)" />
+            <input id="admin-withdraw-amount" class="input" type="number" min="0.0000001" step="any" placeholder="Withdraw (XLM)" />
+            <button id="admin-withdraw-btn" class="btn-secondary" type="button">Withdraw Funds</button>
+          </div>
+        </section>
+      </aside>
     </div>
-
-    <section class="stats" aria-label="Summary metrics">
-      <div class="stat">
-        <div class="stat-label">Invoices</div>
-        <div id="stat-total" class="stat-value">—</div>
-        <div id="stat-breakdown" class="stat-sub">Loading...</div>
-      </div>
-      <div class="stat">
-        <div class="stat-label">Total Collected</div>
-        <div id="stat-collected" class="stat-value">—</div>
-        <div class="stat-sub">Across all invoices</div>
-      </div>
-      <div class="stat">
-        <div class="stat-label">Withdrawable</div>
-        <div id="stat-withdrawable" class="stat-value">—</div>
-        <div class="stat-sub">Excludes underpaid lockup</div>
-      </div>
-    </section>
-
-    <div class="toolbar">
-      <div class="filters" role="group" aria-label="Filter by status">
-        <button class="filter-btn active" data-filter="All" type="button">All</button>
-        <button class="filter-btn" data-filter="Paid" type="button">Paid</button>
-        <button class="filter-btn" data-filter="Underpaid" type="button">Underpaid</button>
-        <button class="filter-btn" data-filter="Overpaid" type="button">Overpaid</button>
-        <button class="filter-btn" data-filter="Open" type="button">Open</button>
-      </div>
-      <input
-        id="search-input"
-        class="search-input"
-        type="search"
-        placeholder="Search invoice #ID or W address..."
-        aria-label="Search invoices"
-      />
-    </div>
-
-    <main id="invoice-list" class="cards">
-      <div class="empty">Loading invoices from Stellar Testnet RPC...</div>
-    </main>
-
-    <section class="generator" aria-label="CAP-84 W Address Preview">
-      <h2>CAP-84 <code>W...</code> Address Preview</h2>
-      <div class="subtitle">Deterministically derive the muxed contract address for any uint64 invoice ID.</div>
-      <div class="gen-row">
-        <input
-          id="preview-id"
-          class="search-input"
-          type="number"
-          min="0"
-          step="1"
-          value="42"
-          aria-label="Invoice ID to preview"
-        />
-        <button id="preview-qr-btn" class="secondary" type="button">Show QR</button>
-      </div>
-      <div id="preview-output" class="w-box" style="margin-top: 0.75rem;">
-        <span id="preview-w" class="mono">Waiting for contract config...</span>
-        <button id="preview-copy-btn" class="secondary" type="button">Copy W</button>
-      </div>
-    </section>
-
-    <section id="admin-panel" class="admin-panel" aria-label="Merchant Admin Actions">
-      <h2 style="margin: 0 0 0.25rem; font-size: 1.05rem;">Merchant Admin Actions</h2>
-      <div class="subtitle">Signed directly by your connected Freighter admin wallet (no secret keys in browser).</div>
-      <div class="admin-grid">
-        <div class="admin-box">
-          <h3>Create Invoice</h3>
-          <input id="admin-create-id" class="search-input" type="number" min="1" step="1" placeholder="Invoice ID (u64)" />
-          <input id="admin-create-amount" class="search-input" type="number" min="0.0000001" step="any" placeholder="Amount (XLM)" />
-          <button id="admin-create-btn" class="primary" type="button">Create Invoice</button>
-        </div>
-        <div class="admin-box">
-          <h3>Refund Invoice</h3>
-          <input id="admin-refund-id" class="search-input" type="number" min="1" step="1" placeholder="Invoice ID (u64)" />
-          <input id="admin-refund-to" class="search-input" type="text" placeholder="Recipient (G... or C...)" />
-          <input id="admin-refund-amount" class="search-input" type="number" min="0.0000001" step="any" placeholder="Amount (XLM)" />
-          <button id="admin-refund-btn" class="primary" type="button">Refund</button>
-        </div>
-        <div class="admin-box">
-          <h3>Withdraw Funds</h3>
-          <input id="admin-withdraw-to" class="search-input" type="text" placeholder="Destination (G... or C...)" />
-          <input id="admin-withdraw-amount" class="search-input" type="number" min="0.0000001" step="any" placeholder="Amount (XLM)" />
-          <button id="admin-withdraw-btn" class="primary" type="button">Withdraw</button>
-        </div>
-      </div>
-    </section>
   </div>
 
   <div id="qr-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="qr-title">
     <div class="modal">
       <div id="qr-title" style="font-weight: 700;">Muxed Contract Address</div>
       <img id="qr-img" alt="QR Code for W address" />
-      <div id="qr-addr" class="mono" style="font-size: 0.75rem; color: var(--muted); margin-bottom: 0.85rem;"></div>
-      <button id="qr-close-btn" class="primary" type="button">Close</button>
+      <div id="qr-addr" class="mono muted" style="font-size: 0.74rem; margin-bottom: 0.5rem;"></div>
+      <div id="qr-sep7" class="mono muted" style="font-size: 0.7rem; margin-bottom: 0.9rem;"></div>
+      <button id="qr-close-btn" class="btn-primary" type="button">Close</button>
     </div>
   </div>
 

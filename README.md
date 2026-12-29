@@ -1,27 +1,46 @@
 # PayTag
 
-**PayTag** gives every merchant invoice its own **muxed contract address (`W...`, CAP-84, Stellar Protocol 30)** while routing all payments into **one shared Soroban contract**. Built for **Stellar Hacks: Full Orbit**.
+**PayTag** gives every merchant invoice its own **CAP-84 muxed contract address (`W...`, Stellar Protocol 30)** while routing all payments into **one shared Soroban contract**. Built for **Stellar Hacks: Full Orbit**.
 
-## Links
+## Submission Links
 
-- **Repository**: https://github.com/Shashiverm/paytag
-- **Live Web Dashboard**: https://paytag.netlify.app/
-- **YouTube Demo Video**: `https://youtu.be/v_Wqg-9O9uI`
+- **GitHub Repository**: https://github.com/Shashiverm/steller_full_orbit_hackthon
+- **Live Web Dashboard**: `TODO: Add your deployed URL (e.g. GitHub Pages / Vercel serving web/)`
+- **YouTube Demo Video**: `TODO: Add your YouTube demo link`
 - **Hackathon**: https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail
 
 ## Screenshots
 
-### Desktop Dashboard
-![PayTag Desktop Dashboard](docs/screenshots/desktop.png)
+### Desktop Ledger (`1280×900`)
+![PayTag Desktop Ledger](docs/screenshots/desktop.png)
 
-### Mobile Dashboard (`390×844`)
-![PayTag Mobile Dashboard](docs/screenshots/mobile.png)
+### Mobile Ledger (`390×844`)
+![PayTag Mobile Ledger](docs/screenshots/mobile.png)
 
-## What It Does & Who It Is For
+## Problem & Solution
 
-- **For merchants & payment processors on Stellar**: Instead of deploying one contract per invoice or relying on customers to type an error-prone memo, each invoice `#id` maps deterministically to a unique `W...` address (`encodeMuxedContractAddress(contractId, id)`).
-- **Single vault, automatic reconciliation**: Customers send XLM (via its Stellar Asset Contract) directly to the invoice's `W...` address. All funds land in the single `PayTagContract`, and the SAC `transfer` event emits `to_muxed_id: id` in its event payload.
-- **Invoice lifecycle & safety**: Tracks `Open`, `Underpaid`, `Paid`, and `Overpaid` states (partial payments add up), prevents duplicate event recording via `event_id`, caps refunds to recorded payments, and prevents `withdraw` from taking funds locked on `Underpaid` invoices.
+- **The Problem**: Merchants and payment processors on Soroban struggle to reconcile which customer paid which invoice without deploying a separate contract per invoice or relying on error-prone manual memos.
+- **The Solution (Protocol 30 / CAP-84)**: Each invoice `#id` maps deterministically to a unique `W...` address (`encodeMuxedContractAddress(contractId, id)`). Customers send XLM (via its Stellar Asset Contract) to the invoice's `W...` address. All funds settle into one `PayTagContract`, while the SAC `transfer` event emits `to_muxed_id: id` for automatic reconciliation.
+
+## Key Features
+
+- **Soroban Smart Contract (`contracts/paytag/src/lib.rs`, `soroban-sdk` v30.1.0)**:
+  - Sets `admin`, `watcher`, and `token` once at deployment (`__constructor`).
+  - `create_invoice(id, amount)`: admin-only, unique `u64` ID, `amount > 0`.
+  - `record_payment(id, amount, event_id)`: watcher-only, idempotent per `event_id`.
+  - Tracks `Open`, `Underpaid`, `Paid`, and `Overpaid` statuses; partial payments accumulate.
+  - `refund(id, to, amount)`: admin-only, never exceeds net recorded payments for that invoice.
+  - `withdraw(to, amount)`: admin-only, enforces `balance - total_underpaid_locked` so funds owed on `Underpaid` invoices cannot be withdrawn.
+  - Emits `#[contractevent]`s, uses typed `#[contracterror]`s, and extends instance & persistent storage TTLs.
+- **TypeScript Event Watcher (`watcher/lib.ts`, `watcher/index.ts`, `@stellar/stellar-sdk` v17.5.0)**:
+  - Polls Stellar RPC `getEvents` filtered to the configured token SAC and `transfer` events targeting `PayTagContract` where `to_muxed_id` is present.
+  - Calls `record_payment`, persists the RPC cursor to disk so restarts never double-count, and logs unknown invoice IDs for manual review.
+- **Merchant Web Dashboard (`web/index.html`, `web/app.ts`)**:
+  - Clean financial-ledger UI (desktop 2-column workspace + mobile-responsive).
+  - Live on-chain KPIs (`Invoices`, `Total Collected`, `Withdrawable` via `get_withdrawable()`).
+  - Status filter tabs, search (`#ID` or `W...`), shareable `?invoice=<id>` links, and 1-click **CSV Export**.
+  - **CAP-84 `W`-Address Inspector**: derive `W...` addresses, **SEP-0007** `web+stellar:pay` URIs, and scannable QR codes for any invoice ID.
+  - **Freighter / Varial Wallet Integration** (`@stellar/freighter-api`): real Testnet XLM payments (`Pay with Freighter`) and admin actions (`create_invoice`, `refund`, `withdraw`) with **zero secret keys in the browser**.
 
 ## Architecture
 
@@ -38,12 +57,8 @@ Payer ──(SAC transfer to W... address)──▶ Stellar Asset Contract (XLM 
                                             PayTagContract.record_payment(id, amount, event_id)
                                                         │
                                                         ▼
-                                            Web Dashboard (read-only RPC, no secrets)
+                                            Web Dashboard (RPC read + Freighter signing)
 ```
-
-1. **Soroban Contract (`contracts/paytag/src/lib.rs`)**: Rust (`soroban-sdk` v30.1.0). Stores `admin`, `watcher`, and `token` once in `__constructor`, manages invoices, enforces `Underpaid` lockup on `withdraw`, emits `#[contractevent]`s, and extends instance/persistent storage TTLs.
-2. **TypeScript Watcher (`watcher/lib.ts`, `watcher/index.ts`)**: Uses `@stellar/stellar-sdk` v17.5.0. Polls `getEvents` filtered to the configured token contract and destination contract ID, extracts `to_muxed_id`, skips duplicates, logs unknown invoice IDs for manual review, calls `record_payment`, and persists the RPC cursor.
-3. **Web Dashboard (`web/index.html`, `web/app.ts`)**: Mobile-friendly dashboard (zero secret keys in the browser) that queries Stellar Testnet RPC directly for invoice states, `get_withdrawable()`, and recent `getEvents` transaction links, supports **Freighter wallet** (`@stellar/freighter-api`) for real on-chain payments and admin actions (`create_invoice`, `refund`, `withdraw`), and includes status filters, search, a scannable `W...` QR code modal, and a deterministic `W...` address previewer.
 
 ## Important Disclaimers & Limitations
 
@@ -66,11 +81,10 @@ cargo test
 stellar contract build
 ```
 
-### 2. Install JS Dependencies, Bundle Web UI & Typecheck
+### 2. Install JS Dependencies & Typecheck
 
 ```bash
 npm install
-npm run build:web
 npm run typecheck
 ```
 
@@ -80,19 +94,23 @@ npm run typecheck
 npm run demo
 ```
 
-This funds fresh Testnet accounts via Friendbot, deploys `PayTagContract`, creates 3 invoices, pays them **in full**, **partly**, and **over** via their `W...` addresses, runs the watcher (including a second cursor-resumed poll to prove deduplication), prints all transaction hashes, and updates `web/config.json`.
+Funds fresh Testnet accounts via Friendbot, deploys `PayTagContract`, creates 3 invoices, pays them **in full**, **partly**, and **over** via their `W...` addresses, runs the watcher (including a second cursor-resumed poll to prove deduplication), prints all transaction hashes, and updates `web/config.json`.
 
-### 4. Run the Standalone Watcher
+### 4. Run the Web Dashboard Locally
+
+```bash
+npm run dev
+```
+
+Bundles `web/app.ts` into `web/app.js` and serves the dashboard at `http://127.0.0.1:4173`.
+
+### 5. Run the Standalone Watcher
 
 Copy `.env.example` to `.env`, fill in `PAYTAG_CONTRACT_ID`, `PAYTAG_TOKEN_ID`, and `WATCHER_SECRET`, then run:
 
 ```bash
 npm run watcher
 ```
-
-### 5. View the Web Dashboard
-
-Serve the `web/` directory with any static file server (for example `npx serve web`) and open it in your browser.
 
 ## Deployed Testnet Contract IDs & Real Transaction Hashes
 

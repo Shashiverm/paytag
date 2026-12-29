@@ -241,14 +241,19 @@ async function connectWallet(): Promise<void> {
   }
 }
 
-async function openQrModal(title: string, wAddress: string): Promise<void> {
+async function openQrModal(title: string, wAddress: string, amountXlm?: string): Promise<void> {
   const modal = document.getElementById("qr-modal")!;
   const titleEl = document.getElementById("qr-title")!;
   const imgEl = document.getElementById("qr-img") as HTMLImageElement;
   const addrEl = document.getElementById("qr-addr")!;
+  const sep7El = document.getElementById("qr-sep7");
 
   titleEl.textContent = title;
   addrEl.textContent = wAddress;
+  const sep7 = amountXlm
+    ? `web+stellar:pay?destination=${wAddress}&amount=${amountXlm}`
+    : `web+stellar:pay?destination=${wAddress}`;
+  if (sep7El) sep7El.textContent = sep7;
   imgEl.src = await QRCode.toDataURL(wAddress, { width: 240, margin: 1 });
   modal.classList.add("open");
 }
@@ -256,18 +261,44 @@ async function openQrModal(title: string, wAddress: string): Promise<void> {
 function updatePreview(): void {
   const input = document.getElementById("preview-id") as HTMLInputElement | null;
   const out = document.getElementById("preview-w");
+  const sep7Out = document.getElementById("preview-sep7");
   if (!input || !out || !activeConfig) return;
 
   const raw = input.value.trim();
   if (!/^\d+$/.test(raw)) {
     out.textContent = "Enter a non-negative integer invoice ID.";
+    if (sep7Out) sep7Out.textContent = "—";
     return;
   }
   try {
-    out.textContent = encodeMuxedContractAddress(activeConfig.contractId, raw);
+    const w = encodeMuxedContractAddress(activeConfig.contractId, raw);
+    out.textContent = w;
+    if (sep7Out) sep7Out.textContent = `web+stellar:pay?destination=${w}`;
   } catch (err) {
     out.textContent = err instanceof Error ? err.message : "Invalid ID";
   }
+}
+
+function exportCsv(): void {
+  const header = "invoice_id,status,expected_stroops,paid_stroops,w_address,payment_tx,record_tx";
+  const rows = allInvoices.map((i) =>
+    [
+      i.id,
+      i.status,
+      i.amount.toString(),
+      i.paid.toString(),
+      i.wAddress,
+      i.paymentTxHash ?? "",
+      i.recordTxHash ?? "",
+    ].join(",")
+  );
+  const blob = new Blob([[header, ...rows].join("\n") + "\n"], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "paytag-invoices.csv";
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
 function renderInvoices(): void {
@@ -298,12 +329,15 @@ function renderInvoices(): void {
     card.className = "card";
     card.innerHTML = `
       <div class="card-top">
-        <span class="inv-id">Invoice #${inv.id}</span>
-        <span class="status status-${inv.status}">${inv.status}</span>
+        <div class="inv-title">
+          <span class="inv-id">Invoice #${inv.id}</span>
+          <span class="status status-${inv.status}">${inv.status}</span>
+        </div>
+        <button class="btn-xs share-btn" type="button" data-share="${inv.id}">Copy Link</button>
       </div>
-      <div class="row">
-        <span><span class="label">Expected:</span> ${formatXlm(inv.amount)} (${inv.amount} stroops)</span>
-        <span><span class="label">Paid:</span> ${formatXlm(inv.paid)} (${inv.paid} stroops)</span>
+      <div class="amounts">
+        <span><span class="muted">Expected:</span> <strong>${formatXlm(inv.amount)}</strong> <span class="muted">(${inv.amount})</span></span>
+        <span><span class="muted">Paid:</span> <strong>${formatXlm(inv.paid)}</strong> <span class="muted">(${inv.paid})</span></span>
       </div>
       <div class="progress-track" aria-hidden="true">
         <div class="progress-fill ${inv.status}" style="width: ${pct}%"></div>
@@ -311,25 +345,27 @@ function renderInvoices(): void {
       <div class="w-box">
         <span class="mono">${inv.wAddress}</span>
         <div class="w-actions">
-          <button class="secondary copy-btn" type="button" data-copy="${inv.wAddress}">Copy W</button>
-          <button class="secondary qr-btn" type="button" data-id="${inv.id}" data-w="${inv.wAddress}">QR</button>
+          <button class="btn-xs copy-btn" type="button" data-copy="${inv.wAddress}">Copy W</button>
+          <button class="btn-xs qr-btn" type="button" data-id="${inv.id}" data-w="${inv.wAddress}" data-amt="${defaultXlm}">QR</button>
         </div>
       </div>
-      <div class="pay-row">
-        <input class="pay-input" type="number" min="0.0000001" step="any" value="${defaultXlm}" data-pay-input="${inv.id}" aria-label="Pay XLM amount for invoice ${inv.id}" />
-        <button class="secondary pay-btn" type="button" data-pay-id="${inv.id}" data-pay-w="${inv.wAddress}">Pay with Freighter (XLM)</button>
-      </div>
-      <div class="links">
-        ${
-          inv.paymentTxHash
-            ? `<a href="https://stellar.expert/explorer/testnet/tx/${inv.paymentTxHash}" target="_blank" rel="noopener noreferrer">Payment Tx (${inv.paymentTxHash.slice(0, 8)}…)</a>`
-            : `<span class="label">No recorded payment tx link yet</span>`
-        }
-        ${
-          inv.recordTxHash
-            ? `<a href="https://stellar.expert/explorer/testnet/tx/${inv.recordTxHash}" target="_blank" rel="noopener noreferrer">Watcher Record Tx (${inv.recordTxHash.slice(0, 8)}…)</a>`
-            : ""
-        }
+      <div class="card-footer">
+        <div class="pay-row">
+          <input class="input pay-input" type="number" min="0.0000001" step="any" value="${defaultXlm}" data-pay-input="${inv.id}" aria-label="Pay XLM amount for invoice ${inv.id}" />
+          <button class="btn-secondary pay-btn" type="button" data-pay-id="${inv.id}" data-pay-w="${inv.wAddress}">Pay with Freighter</button>
+        </div>
+        <div class="links">
+          ${
+            inv.paymentTxHash
+              ? `<a href="https://stellar.expert/explorer/testnet/tx/${inv.paymentTxHash}" target="_blank" rel="noopener noreferrer">Payment Tx (${inv.paymentTxHash.slice(0, 8)}…)</a>`
+              : `<span class="muted">Awaiting payment</span>`
+          }
+          ${
+            inv.recordTxHash
+              ? `<a href="https://stellar.expert/explorer/testnet/tx/${inv.recordTxHash}" target="_blank" rel="noopener noreferrer">Record Tx (${inv.recordTxHash.slice(0, 8)}…)</a>`
+              : ""
+          }
+        </div>
       </div>
     `;
     listEl.appendChild(card);
@@ -352,7 +388,23 @@ function renderInvoices(): void {
     btn.addEventListener("click", () => {
       const id = btn.getAttribute("data-id") ?? "";
       const w = btn.getAttribute("data-w") ?? "";
-      if (w) void openQrModal(`Invoice #${id}`, w);
+      const amt = btn.getAttribute("data-amt") ?? undefined;
+      if (w) void openQrModal(`Invoice #${id}`, w, amt);
+    });
+  });
+
+  document.querySelectorAll(".share-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-share") ?? "";
+      const url = new URL(window.location.href);
+      url.searchParams.set("invoice", id);
+      if (navigator.clipboard) {
+        await navigator.clipboard.writeText(url.toString());
+        btn.textContent = "Copied!";
+        setTimeout(() => {
+          btn.textContent = "Copy Link";
+        }, 1200);
+      }
     });
   });
 
@@ -390,7 +442,7 @@ function renderInvoices(): void {
         const msg = err instanceof Error ? err.message : String(err);
         showBanner(`Payment failed: ${msg}`, true);
       } finally {
-        btn.textContent = "Pay with Freighter (XLM)";
+        btn.textContent = "Pay with Freighter";
         (btn as HTMLButtonElement).disabled = false;
       }
     });
@@ -411,6 +463,11 @@ async function loadInvoices(): Promise<void> {
 
     contractLink.textContent = cfg.contractId;
     contractLink.href = `https://stellar.expert/explorer/testnet/contract/${cfg.contractId}`;
+    const tokenLink = document.getElementById("token-link") as HTMLAnchorElement | null;
+    if (tokenLink && cfg.tokenId) {
+      tokenLink.textContent = cfg.tokenId;
+      tokenLink.href = `https://stellar.expert/explorer/testnet/contract/${cfg.tokenId}`;
+    }
 
     const server = new rpc.Server(cfg.rpcUrl);
     const contract = new Contract(cfg.contractId);
@@ -484,6 +541,14 @@ async function loadInvoices(): Promise<void> {
 
 document.getElementById("connect-wallet-btn")?.addEventListener("click", () => void connectWallet());
 document.getElementById("refresh-btn")?.addEventListener("click", () => void loadInvoices());
+document.getElementById("export-csv-btn")?.addEventListener("click", exportCsv);
+
+const initialInvoiceParam = new URLSearchParams(window.location.search).get("invoice");
+if (initialInvoiceParam) {
+  searchQuery = initialInvoiceParam;
+  const searchEl = document.getElementById("search-input") as HTMLInputElement | null;
+  if (searchEl) searchEl.value = initialInvoiceParam;
+}
 
 document.querySelectorAll(".filter-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
