@@ -37,9 +37,10 @@
   - Calls `record_payment`, persists the RPC cursor to disk so restarts never double-count, and logs unknown invoice IDs for manual review.
 - **Merchant Web Dashboard (`web/index.html`, `web/app.ts`)**:
   - Clean financial-ledger UI (desktop 2-column workspace + mobile-responsive).
-  - Live on-chain KPIs (`Invoices`, `Total Collected`, `Withdrawable` via `get_withdrawable()`).
-  - Status filter tabs, search (`#ID` or `W...`), shareable `?invoice=<id>` links, and 1-click **CSV Export**.
-  - **CAP-84 `W`-Address Inspector**: derive `W...` addresses, **SEP-0007** `web+stellar:pay` URIs, and scannable QR codes for any invoice ID.
+  - Live on-chain KPIs (`Invoices`, `Total Collected`, `Withdrawable` via `get_withdrawable()`), plus **Live (10s)** auto-refresh.
+  - Status filter tabs, search (`#ID` or `W...`), shareable `?invoice=<id>` links, 1-click **CSV Export**, and printable/JSON **Receipt** modal.
+  - **CAP-84 `W`-Address Inspector**: derive `W...` addresses, **SEP-0007** `web+stellar:pay` URIs, scannable QR codes, and live on-chain `get_invoice` lookup (`Check`).
+  - **Recent On-Chain Events** feed displaying live `PayTagContract` and XLM SAC events with Stellar Expert links.
   - **Freighter / Varial Wallet Integration** (`@stellar/freighter-api`): real Testnet XLM payments (`Pay with Freighter`) and admin actions (`create_invoice`, `refund`, `withdraw`) with **zero secret keys in the browser**.
 
 ## Architecture

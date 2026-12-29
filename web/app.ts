@@ -43,12 +43,22 @@ interface InvoiceView {
   recordTxHash?: string;
 }
 
+interface ActivityEvent {
+  ledger: number;
+  kind: string;
+  invoiceId?: string;
+  amountStroops?: string;
+  txHash: string;
+}
+
 let activeConfig: WebConfig | null = null;
 let contractAdmin: string | null = null;
 let connectedAddress: string | null = null;
 let allInvoices: InvoiceView[] = [];
 let activeFilter = "All";
 let searchQuery = "";
+let activeReceiptJson = "";
+let autoRefreshTimer: number | null = null;
 
 function formatXlm(stroops: bigint): string {
   const n = Number(stroops) / 1e7;
@@ -134,8 +144,12 @@ async function sendWithFreighter(op: xdr.Operation): Promise<string> {
 async function discoverRecentTxLinks(
   server: rpc.Server,
   cfg: WebConfig
-): Promise<Record<string, { paymentTxHash?: string; recordTxHash?: string }>> {
+): Promise<{
+  links: Record<string, { paymentTxHash?: string; recordTxHash?: string }>;
+  activity: ActivityEvent[];
+}> {
   const discovered: Record<string, { paymentTxHash?: string; recordTxHash?: string }> = {};
+  const activity: ActivityEvent[] = [];
   try {
     const latest = await server.getLatestLedger();
     const startLedger = Math.max(1, latest.sequence - 5000);
@@ -166,23 +180,88 @@ async function discoverRecentTxLinks(
       if (val && typeof val === "object" && val.to_muxed_id !== undefined) {
         const idStr = String(val.to_muxed_id);
         discovered[idStr] = { ...discovered[idStr], paymentTxHash: ev.txHash };
+        activity.push({
+          ledger: ev.ledger,
+          kind: "SAC Transfer (W)",
+          invoiceId: idStr,
+          amountStroops: val.amount !== undefined ? String(val.amount) : undefined,
+          txHash: ev.txHash,
+        });
       }
     }
 
     for (const ev of paytagEvents.events) {
       const topics = ev.topic.map((t) => scValToNative(t) as unknown);
-      if (topics[1] === "payment_recorded") {
-        const val = scValToNative(ev.value) as Record<string, unknown> | null;
-        if (val && typeof val === "object" && val.id !== undefined) {
-          const idStr = String(val.id);
-          discovered[idStr] = { ...discovered[idStr], recordTxHash: ev.txHash };
-        }
+      const kind = String(topics[1] ?? topics[0] ?? "contract_event");
+      const val = scValToNative(ev.value) as Record<string, unknown> | null;
+      const idStr = val && typeof val === "object" && val.id !== undefined ? String(val.id) : undefined;
+      if (kind === "payment_recorded" && idStr) {
+        discovered[idStr] = { ...discovered[idStr], recordTxHash: ev.txHash };
       }
+      activity.push({
+        ledger: ev.ledger,
+        kind,
+        invoiceId: idStr,
+        amountStroops: val && typeof val === "object" && val.amount !== undefined ? String(val.amount) : undefined,
+        txHash: ev.txHash,
+      });
     }
   } catch {
     // Non-fatal: fall back to config.json txLinks if RPC window is pruned
   }
-  return discovered;
+  activity.sort((a, b) => b.ledger - a.ledger);
+  return { links: discovered, activity };
+}
+
+function renderActivityFeed(activity: ActivityEvent[], cfg: WebConfig): void {
+  const feedEl = document.getElementById("activity-feed");
+  if (!feedEl) return;
+
+  if (activity.length === 0) {
+    const fallbackEntries = Object.entries(cfg.txLinks ?? {});
+    if (fallbackEntries.length === 0) {
+      feedEl.innerHTML = `<div class="muted">No recent events in the current RPC window.</div>`;
+      return;
+    }
+    feedEl.innerHTML = fallbackEntries
+      .slice(0, 5)
+      .map(
+        ([id, txs]) => `
+        <div style="border-bottom: 1px solid var(--border); padding-bottom: 0.4rem;">
+          <div><strong>Invoice #${id}</strong></div>
+          ${
+            txs.paymentTxHash
+              ? `<div><a href="https://stellar.expert/explorer/testnet/tx/${txs.paymentTxHash}" target="_blank" rel="noopener noreferrer" class="mono">Pay ${txs.paymentTxHash.slice(0, 10)}…</a></div>`
+              : ""
+          }
+          ${
+            txs.recordTxHash
+              ? `<div><a href="https://stellar.expert/explorer/testnet/tx/${txs.recordTxHash}" target="_blank" rel="noopener noreferrer" class="mono">Record ${txs.recordTxHash.slice(0, 10)}…</a></div>`
+              : ""
+          }
+        </div>`
+      )
+      .join("");
+    return;
+  }
+
+  feedEl.innerHTML = activity
+    .slice(0, 6)
+    .map(
+      (ev) => `
+      <div style="border-bottom: 1px solid var(--border); padding-bottom: 0.4rem;">
+        <div style="display: flex; justify-content: space-between; gap: 0.4rem;">
+          <strong>${ev.kind}</strong>
+          <span class="muted">L#${ev.ledger}</span>
+        </div>
+        <div class="muted">
+          ${ev.invoiceId ? `Invoice #${ev.invoiceId}` : ""}
+          ${ev.amountStroops ? ` · ${formatXlm(BigInt(ev.amountStroops))}` : ""}
+        </div>
+        <a href="https://stellar.expert/explorer/testnet/tx/${ev.txHash}" target="_blank" rel="noopener noreferrer" class="mono">${ev.txHash.slice(0, 14)}…</a>
+      </div>`
+    )
+    .join("");
 }
 
 function updateAdminVisibility(): void {
@@ -279,6 +358,61 @@ function updatePreview(): void {
   }
 }
 
+function openReceiptModal(inv: InvoiceView): void {
+  if (!activeConfig) return;
+  const modal = document.getElementById("receipt-modal")!;
+  const body = document.getElementById("receipt-body")!;
+  const payload = {
+    contractId: activeConfig.contractId,
+    network: "testnet",
+    invoiceId: inv.id,
+    status: inv.status,
+    expectedStroops: inv.amount.toString(),
+    paidStroops: inv.paid.toString(),
+    muxedWAddress: inv.wAddress,
+    paymentTxHash: inv.paymentTxHash ?? null,
+    recordTxHash: inv.recordTxHash ?? null,
+  };
+  activeReceiptJson = JSON.stringify(payload, null, 2);
+  body.innerHTML = `
+    <div><span class="kv-label">Invoice:</span> #${inv.id} (${inv.status})</div>
+    <div><span class="kv-label">Expected:</span> ${formatXlm(inv.amount)} (${inv.amount} stroops)</div>
+    <div><span class="kv-label">Paid:</span> ${formatXlm(inv.paid)} (${inv.paid} stroops)</div>
+    <div><span class="kv-label">Muxed W Address:</span><div class="mono">${inv.wAddress}</div></div>
+    <div><span class="kv-label">Contract:</span><div class="mono">${activeConfig.contractId}</div></div>
+    ${inv.paymentTxHash ? `<div><span class="kv-label">Payment Tx:</span><div class="mono">${inv.paymentTxHash}</div></div>` : ""}
+    ${inv.recordTxHash ? `<div><span class="kv-label">Record Tx:</span><div class="mono">${inv.recordTxHash}</div></div>` : ""}
+  `;
+  modal.classList.add("open");
+}
+
+async function checkPreviewOnChain(): Promise<void> {
+  const input = document.getElementById("preview-id") as HTMLInputElement | null;
+  const statusEl = document.getElementById("preview-onchain");
+  if (!input || !statusEl || !activeConfig) return;
+
+  const raw = input.value.trim();
+  if (!/^\d+$/.test(raw)) {
+    statusEl.textContent = "Enter a valid uint64 invoice ID.";
+    return;
+  }
+  statusEl.textContent = "Checking Stellar Testnet RPC...";
+  try {
+    const server = new rpc.Server(activeConfig.rpcUrl);
+    const contract = new Contract(activeConfig.contractId);
+    const inv = (await simulateRead(
+      server,
+      activeConfig.networkPassphrase,
+      contract.call("get_invoice", nativeToScVal(BigInt(raw), { type: "u64" }))
+    )) as { amount: bigint; paid: bigint; status: number | string | [string] };
+    const rawStatus = Array.isArray(inv.status) ? String(inv.status[0]) : String(inv.status);
+    const status = STATUS_MAP[rawStatus] ?? rawStatus;
+    statusEl.textContent = `On-chain: ${status} · Paid ${formatXlm(BigInt(inv.paid))} / ${formatXlm(BigInt(inv.amount))}`;
+  } catch {
+    statusEl.textContent = `Invoice #${raw} is not created on-chain yet.`;
+  }
+}
+
 function exportCsv(): void {
   const header = "invoice_id,status,expected_stroops,paid_stroops,w_address,payment_tx,record_tx";
   const rows = allInvoices.map((i) =>
@@ -333,7 +467,10 @@ function renderInvoices(): void {
           <span class="inv-id">Invoice #${inv.id}</span>
           <span class="status status-${inv.status}">${inv.status}</span>
         </div>
-        <button class="btn-xs share-btn" type="button" data-share="${inv.id}">Copy Link</button>
+        <div class="w-actions">
+          <button class="btn-xs receipt-btn" type="button" data-receipt="${inv.id}">Receipt</button>
+          <button class="btn-xs share-btn" type="button" data-share="${inv.id}">Copy Link</button>
+        </div>
       </div>
       <div class="amounts">
         <span><span class="muted">Expected:</span> <strong>${formatXlm(inv.amount)}</strong> <span class="muted">(${inv.amount})</span></span>
@@ -390,6 +527,14 @@ function renderInvoices(): void {
       const w = btn.getAttribute("data-w") ?? "";
       const amt = btn.getAttribute("data-amt") ?? undefined;
       if (w) void openQrModal(`Invoice #${id}`, w, amt);
+    });
+  });
+
+  document.querySelectorAll(".receipt-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.getAttribute("data-receipt") ?? "";
+      const found = allInvoices.find((i) => i.id === id);
+      if (found) openReceiptModal(found);
     });
   });
 
@@ -472,12 +617,14 @@ async function loadInvoices(): Promise<void> {
     const server = new rpc.Server(cfg.rpcUrl);
     const contract = new Contract(cfg.contractId);
 
-    const [idsRaw, withdrawableRaw, configRaw, discoveredLinks] = await Promise.all([
+    const [idsRaw, withdrawableRaw, configRaw, discovered] = await Promise.all([
       simulateRead(server, cfg.networkPassphrase, contract.call("list_invoice_ids")),
       simulateRead(server, cfg.networkPassphrase, contract.call("get_withdrawable")),
       simulateRead(server, cfg.networkPassphrase, contract.call("get_config")),
       discoverRecentTxLinks(server, cfg),
     ]);
+    const discoveredLinks = discovered.links;
+    renderActivityFeed(discovered.activity, cfg);
 
     const cfgObj = configRaw as { admin?: string } | null;
     contractAdmin = cfgObj?.admin ? String(cfgObj.admin) : null;
@@ -542,6 +689,43 @@ async function loadInvoices(): Promise<void> {
 document.getElementById("connect-wallet-btn")?.addEventListener("click", () => void connectWallet());
 document.getElementById("refresh-btn")?.addEventListener("click", () => void loadInvoices());
 document.getElementById("export-csv-btn")?.addEventListener("click", exportCsv);
+document.getElementById("preview-check-btn")?.addEventListener("click", () => void checkPreviewOnChain());
+
+document.getElementById("auto-refresh-toggle")?.addEventListener("change", (e) => {
+  const checked = (e.target as HTMLInputElement).checked;
+  if (autoRefreshTimer !== null) {
+    window.clearInterval(autoRefreshTimer);
+    autoRefreshTimer = null;
+  }
+  if (checked) {
+    autoRefreshTimer = window.setInterval(() => void loadInvoices(), 10000);
+  }
+});
+
+document.getElementById("receipt-close-btn")?.addEventListener("click", () => {
+  document.getElementById("receipt-modal")?.classList.remove("open");
+});
+
+document.getElementById("receipt-modal")?.addEventListener("click", (e) => {
+  if (e.target === e.currentTarget) {
+    document.getElementById("receipt-modal")?.classList.remove("open");
+  }
+});
+
+document.getElementById("receipt-copy-json-btn")?.addEventListener("click", async () => {
+  if (activeReceiptJson && navigator.clipboard) {
+    await navigator.clipboard.writeText(activeReceiptJson);
+    const btn = document.getElementById("receipt-copy-json-btn")!;
+    btn.textContent = "Copied!";
+    setTimeout(() => {
+      btn.textContent = "Copy JSON";
+    }, 1200);
+  }
+});
+
+document.getElementById("receipt-print-btn")?.addEventListener("click", () => {
+  window.print();
+});
 
 const initialInvoiceParam = new URLSearchParams(window.location.search).get("invoice");
 if (initialInvoiceParam) {
