@@ -1,27 +1,27 @@
 1
-00:00:03,493 --> 00:00:07,522
+00:00:03,206 --> 00:00:07,216
 PayTag: Every merchant invoice gets a unique CAP-84 W... address, all settling into one Soroban contract.
 
 2
-00:00:07,522 --> 00:00:11,539
-Live on Stellar Testnet: 3 invoices (Paid, Underpaid, Overpaid). Withdrawable excludes locked underpaid funds.
+00:00:07,242 --> 00:00:11,456
+Live on Stellar Testnet with global fiat reference (USD/EUR/GBP/INR). Withdrawable excludes locked underpaid funds.
 
 3
-00:00:11,613 --> 00:00:14,837
-Filter by status (Paid, Underpaid, Overpaid, Open) or search by invoice ID and W... address.
+00:00:11,480 --> 00:00:14,682
+Filter by status, search by ID or W... address, or export the full on-chain ledger to CSV.
 
 4
-00:00:15,045 --> 00:00:18,863
+00:00:14,787 --> 00:00:18,399
 Each invoice generates a scannable QR code and SEP-0007 payment URI for its W... muxed contract address.
 
 5
-00:00:18,988 --> 00:00:22,804
+00:00:18,462 --> 00:00:22,066
 Open printable receipts or copy structured JSON with on-chain payment and watcher record_payment tx hashes.
 
 6
-00:00:23,761 --> 00:00:27,570
-The CAP-84 Inspector derives W... addresses for any uint64 ID and verifies live on-chain status via RPC.
+00:00:22,986 --> 00:00:27,198
+Derive W... addresses for any uint64 ID, verify on-chain status, or deploy your own PayTag contract via wallet.
 
 7
-00:00:27,570 --> 00:00:31,578
-Connect Freighter or Varial wallet to pay invoices in XLM or run admin actions—zero secret keys in the browser.
+00:00:27,198 --> 00:00:31,414
+Connect Freighter or Varial to fund via Testnet Friendbot, pay invoices in XLM, or run admin actions—zero secrets in browser.
