@@ -6,8 +6,8 @@
 
 - **GitHub Repository**: https://github.com/Shashiverm/paytag
 - **Demo Walkthrough Video (with English Captions)**: [Watch / Download Video (.webm, 4.8 MB)](https://github.com/Shashiverm/paytag/raw/master/docs/demo/paytag-demo.webm) · [English Subtitles (.srt)](docs/demo/paytag-demo.en.srt)
-- **Live Web Dashboard**: `TODO: Add your deployed URL (e.g. GitHub Pages / Vercel serving web/)`
-- **YouTube Demo Video**: `TODO: Upload docs/demo/paytag-demo.webm to YouTube and paste link here`
+- **Live Web Dashboard**: https://paytag-sandy.vercel.app/
+<!-- - **YouTube Demo Video**: `TODO: Upload docs/demo/paytag-demo.webm to YouTube and paste link here` -->
 - **Hackathon**: https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail
 
 ## Screenshots
