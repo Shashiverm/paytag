@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "npm run build:web && node scripts/serve-web.mjs",
     "step1": "tsx scripts/step1_prove_w.ts",
     "watcher": "tsx watcher/index.ts",
     "demo": "tsx scripts/demo.ts",
